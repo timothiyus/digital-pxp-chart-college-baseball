@@ -3,7 +3,7 @@ const STORAGE_META_KEY = `${STORAGE_KEY}:savedAt`;
 const STATE_DB_NAME = "pxp-baseball-workspace";
 const STATE_DB_STORE = "snapshots";
 const STATE_DB_RECORD_ID = "workspace";
-const APP_VERSION = "v42";
+const APP_VERSION = "v51";
 const LOCAL_STORAGE = (() => {
   try {
     return window.localStorage;
@@ -77,9 +77,15 @@ const emptyStats = () => ({
   SO: 0,
   HBP: 0,
   SF: 0,
+  SH: 0,
   SB: 0,
   CS: 0,
   TB: 0,
+  XBH: 0,
+  HDP: 0,
+  GO: 0,
+  FO: 0,
+  GO_FO: 0,
   IP: 0,
   ERA: 0,
   WHIP: 0,
@@ -100,6 +106,7 @@ const emptyStats = () => ({
   P_3B: 0,
   P_BB: 0,
   P_SO: 0,
+  P_K9: 0,
   P_BK: 0,
   P_HBP: 0,
   P_WP: 0,
@@ -208,6 +215,9 @@ const els = {
   pitchLog: document.querySelector("#pitchLog"),
   pitchLogSummary: document.querySelector("#pitchLogSummary"),
   dataSourceList: document.querySelector("#dataSourceList"),
+  teamPresetSelect: document.querySelector("#teamPresetSelect"),
+  applyTeamPresetButton: document.querySelector("#applyTeamPresetButton"),
+  teamPresetSummary: document.querySelector("#teamPresetSummary"),
   boxScoreInput: document.querySelector("#boxScoreInput"),
   boxScoreTxtInput: document.querySelector("#boxScoreTxtInput"),
   researchCsvInput: document.querySelector("#researchCsvInput"),
@@ -298,6 +308,26 @@ const broadcastResearchExtraDefinitions = [
     aliases: ["one_liner", "one_liners", "ready_to_say", "ready_to_say_sentence", "ready_to_say_sentences", "toss"]
   },
   {
+    key: "storyRead",
+    label: "Verbatim Story Read",
+    aliases: ["story_read", "verbatim_read", "broadcast_read", "ready_read", "read_verbatim", "story_copy"]
+  },
+  {
+    key: "quickHit",
+    label: "Quick Hit",
+    aliases: ["quick_hit", "quick_note", "short_hit", "quick_read", "short_read"]
+  },
+  {
+    key: "matchupNote",
+    label: "Matchup Note",
+    aliases: ["matchup_note", "matchup_read", "hitter_pitcher_note", "opponent_note", "series_matchup_note"]
+  },
+  {
+    key: "producerNote",
+    label: "Producer Note",
+    aliases: ["producer_note", "producer_notes", "off_air_note", "prep_note", "prep_notes"]
+  },
+  {
     key: "abstractHook",
     label: "Possible Abstract Story Hook",
     aliases: ["abstract_hook", "story_hook", "possible_abstract_story_hook", "color_hook", "slow_inning_hook"]
@@ -338,6 +368,10 @@ const broadcastResearchTemplateHeaders = [
   "layer_5_abstract_color_research",
   "broadcast_notes",
   "one_liner",
+  "story_read",
+  "quick_hit",
+  "matchup_note",
+  "producer_note",
   "abstract_hook",
   "confidence",
   "follow_up"
@@ -387,16 +421,54 @@ function appendTextSection(sections, title, text) {
   if (value) sections.push(`${title}\n${value}`);
 }
 
-function broadcastResearchTextSections(research = {}) {
+function broadcastResearchTextSections(research = {}, options = {}) {
   const normalized = normalizeBroadcastResearch(research);
   const sections = [];
+  const skipExtraKeys = new Set(options.skipExtraKeys || []);
   broadcastResearchLayerDefinitions.forEach(({ key, label }) => appendTextSection(sections, label, normalized.layers[key]));
-  broadcastResearchExtraDefinitions.forEach(({ key, label }) => appendTextSection(sections, label, normalized.extras[key]));
+  broadcastResearchExtraDefinitions.forEach(({ key, label }) => {
+    if (!skipExtraKeys.has(key)) appendTextSection(sections, label, normalized.extras[key]);
+  });
   return sections;
 }
 
 function broadcastResearchText(research = {}) {
   return broadcastResearchTextSections(research).join("\n\n");
+}
+
+const playerBroadcastFieldDefinitions = [
+  { key: "storyRead", label: "Verbatim Read", inputId: "playerStoryRead" },
+  { key: "quickHit", label: "Quick Hit", inputId: "playerQuickHit" },
+  { key: "matchupNote", label: "Matchup Note", inputId: "playerMatchupNote" },
+  { key: "producerNote", label: "Producer Note", inputId: "playerProducerNote" }
+];
+
+const playerBroadcastResearchExtraKeys = playerBroadcastFieldDefinitions.map(({ key }) => key);
+
+function researchExtraValue(player = {}, key) {
+  return normalizeBroadcastResearch(player.research).extras[key] || "";
+}
+
+function playerBroadcastFieldValue(player = {}, key) {
+  return String(player?.[key] || "").trim() || researchExtraValue(player, key);
+}
+
+function playerBroadcastPrimaryRead(player = {}) {
+  return playerBroadcastFieldValue(player, "storyRead") || researchExtraValue(player, "oneLiner");
+}
+
+function playerBroadcastCardText(player = {}) {
+  const sections = [];
+  appendTextSection(sections, "READ", playerBroadcastPrimaryRead(player));
+  appendTextSection(sections, "QUICK HIT", playerBroadcastFieldValue(player, "quickHit"));
+  appendTextSection(sections, "MATCHUP", playerBroadcastFieldValue(player, "matchupNote"));
+  appendTextSection(sections, "PRODUCER", playerBroadcastFieldValue(player, "producerNote"));
+  appendTextSection(sections, "SCRATCH", player.notes);
+  return sections.join("\n\n");
+}
+
+function playerBroadcastPreviewText(player = {}, limit = 28) {
+  return notePreviewText(playerBroadcastCardText(player), limit);
 }
 
 const state = loadState();
@@ -555,8 +627,29 @@ function emptyTeamMeta() {
     leagueName: "",
     overallRecord: "",
     conferenceRecord: "",
+    homeRecord: "",
+    awayRecord: "",
+    neutralRecord: "",
+    winStreak: "",
     location: "",
     institutionInfo: "",
+    seasonsOfBaseball: "",
+    firstSeason: "",
+    allTimeRecord: "",
+    postseasonAppearances: "",
+    regionTournamentAppearances: "",
+    worldSeriesAppearances: "",
+    worldSeriesAppearanceYears: "",
+    mostWinsInSeason: "",
+    mostWinsSeason: "",
+    fewestWinsInSeason: "",
+    fewestWinsSeason: "",
+    conferenceTitles: "",
+    conferenceTitleYears: "",
+    regionalTitles: "",
+    regionalTitleYears: "",
+    nationalTitles: "",
+    nationalTitleYears: "",
     primaryColor: "#167052",
     showSnapshot: true,
     showRecords: true,
@@ -657,8 +750,17 @@ function normalizeTeamMeta(teamMeta) {
       season: "",
       overall: "",
       conference: "",
+      postseasonFinish: "",
+      wonConference: false,
+      wonRegion: false,
+      wonWorldSeries: false,
       ...(records[index] || {})
     }));
+    result[side].records.forEach((record) => {
+      record.wonConference = booleanFromStored(record.wonConference);
+      record.wonRegion = booleanFromStored(record.wonRegion);
+      record.wonWorldSeries = booleanFromStored(record.wonWorldSeries);
+    });
     const coaches = Array.isArray(result[side].coaches) ? result[side].coaches : [];
     result[side].coaches = coaches.map((coach) => {
       const source = coach && typeof coach === "object" && !Array.isArray(coach) ? coach : {};
@@ -666,6 +768,9 @@ function normalizeTeamMeta(teamMeta) {
         id: source.id || uid("coach"),
         name: "",
         title: "",
+        yearsWithProgram: "",
+        programRecord: "",
+        careerRecord: "",
         bio: "",
         image: "",
         ...source
@@ -680,8 +785,70 @@ function cloneTeamMeta(teamMeta) {
   return JSON.parse(JSON.stringify(normalizeTeamMeta(teamMeta)));
 }
 
+function booleanFromStored(value) {
+  if (value === true) return true;
+  const normalized = String(value || "").trim().toLowerCase();
+  return ["1", "true", "yes", "y", "on", "won"].includes(normalized);
+}
+
 function recordHasData(row = {}) {
-  return Boolean(row.season || row.overall || row.conference);
+  return Boolean(row.season || row.overall || row.conference || row.postseasonFinish || row.wonConference || row.wonRegion || row.wonWorldSeries);
+}
+
+function parseRecord(value) {
+  const match = String(value || "").trim().match(/(\d+)\s*[-–]\s*(\d+)(?:\s*[-–]\s*(\d+))?/);
+  if (!match) return null;
+  const wins = toNumber(match[1]);
+  const losses = toNumber(match[2]);
+  const ties = toNumber(match[3]);
+  const games = wins + losses + ties;
+  if (!games) return null;
+  return {
+    wins,
+    losses,
+    ties,
+    games,
+    pct: (wins + ties * 0.5) / games
+  };
+}
+
+function recordWinPct(value) {
+  const parsed = parseRecord(value);
+  return parsed ? formatRate(parsed.pct) : "-";
+}
+
+function recordPctText(value) {
+  const pct = recordWinPct(value);
+  return pct === "-" ? "PCT -" : `PCT ${pct}`;
+}
+
+const currentRecordFieldDefinitions = [
+  { key: "overallRecord", shortLabel: "Overall", setupLabel: "Overall record", placeholder: "21-31" },
+  { key: "conferenceRecord", shortLabel: "Conf", setupLabel: "Conference record", placeholder: "13-14" },
+  { key: "homeRecord", shortLabel: "Home", setupLabel: "Home record", placeholder: "12-8" },
+  { key: "awayRecord", shortLabel: "Away", setupLabel: "Away record", placeholder: "8-16" },
+  { key: "neutralRecord", shortLabel: "Neutral", setupLabel: "Neutral record", placeholder: "1-2" }
+];
+
+function currentRecordSetupFieldHtml(side, meta, definition) {
+  const value = meta[definition.key] || "";
+  return `
+    <label class="record-input-label">
+      ${escapeHtml(definition.setupLabel)}
+      <span class="record-input-row">
+        <input type="text" data-team-meta-side="${side}" data-team-meta-field="${definition.key}" value="${escapeHtml(value)}" placeholder="${escapeHtml(definition.placeholder)}" />
+        <span class="generated-record-pct" data-record-pct-side="${side}" data-record-pct-field="${definition.key}">${escapeHtml(recordPctText(value))}</span>
+      </span>
+    </label>
+  `;
+}
+
+function updateTeamRecordPctDisplays(side) {
+  const meta = teamMetaForSide(side);
+  document.querySelectorAll(`[data-record-pct-side="${side}"]`).forEach((node) => {
+    const field = node.dataset.recordPctField;
+    node.textContent = recordPctText(meta[field]);
+  });
 }
 
 function mergeTeamMetaCandidate(target, candidate) {
@@ -696,8 +863,29 @@ function mergeTeamMetaCandidate(target, candidate) {
     "leagueName",
     "overallRecord",
     "conferenceRecord",
+    "homeRecord",
+    "awayRecord",
+    "neutralRecord",
+    "winStreak",
     "location",
     "institutionInfo",
+    "seasonsOfBaseball",
+    "firstSeason",
+    "allTimeRecord",
+    "postseasonAppearances",
+    "regionTournamentAppearances",
+    "worldSeriesAppearances",
+    "worldSeriesAppearanceYears",
+    "mostWinsInSeason",
+    "mostWinsSeason",
+    "fewestWinsInSeason",
+    "fewestWinsSeason",
+    "conferenceTitles",
+    "conferenceTitleYears",
+    "regionalTitles",
+    "regionalTitleYears",
+    "nationalTitles",
+    "nationalTitleYears",
     "primaryColor"
   ];
   ["home", "away"].forEach((side) => {
@@ -893,6 +1081,10 @@ function normalizeState() {
     player.highSchool = player.highSchool || "";
     player.previousSchool = player.previousSchool || "";
     player.previousStarts = player.previousStarts || "";
+    player.storyRead = player.storyRead || "";
+    player.quickHit = player.quickHit || "";
+    player.matchupNote = player.matchupNote || "";
+    player.producerNote = player.producerNote || "";
     player.research = normalizeBroadcastResearch(player.research);
     player.stats = { ...emptyStats(), ...(player.stats || {}) };
     player.confStats = { ...emptyStats(), ...(player.confStats || {}) };
@@ -1266,11 +1458,12 @@ function playersForSide(side) {
 }
 
 function battingPlateAppearances(stats = {}) {
-  return toNumber(stats.PA) || toNumber(stats.AB) + toNumber(stats.BB) + toNumber(stats.HBP) + toNumber(stats.SF);
+  return toNumber(stats.PA) || toNumber(stats.AB) + toNumber(stats.BB) + toNumber(stats.HBP) + toNumber(stats.SF) + toNumber(stats.SH);
 }
 
 function battingExtraBaseHits(stats = {}) {
-  return toNumber(stats["2B"]) + toNumber(stats["3B"]) + toNumber(stats.HR);
+  const derived = toNumber(stats["2B"]) + toNumber(stats["3B"]) + toNumber(stats.HR);
+  return derived || toNumber(stats.XBH);
 }
 
 function battingSingles(stats = {}) {
@@ -1280,6 +1473,11 @@ function battingSingles(stats = {}) {
 function battingTotalBases(stats = {}) {
   const derived = battingSingles(stats) + toNumber(stats["2B"]) * 2 + toNumber(stats["3B"]) * 3 + toNumber(stats.HR) * 4;
   return derived || toNumber(stats.TB);
+}
+
+function calculateBatterDerivedStats(stats) {
+  stats.XBH = battingExtraBaseHits(stats);
+  stats.GO_FO = toNumber(stats.FO) ? toNumber(stats.GO) / toNumber(stats.FO) : 0;
 }
 
 function formatRatio(numerator, denominator, digits = 2) {
@@ -1777,6 +1975,10 @@ function broadcastResearchTemplateRows() {
       "Slow-inning color tied to team location, mascot, ballpark, region, or history.",
       "Short HUD note for the bottom HUD Notes button.",
       "One sentence that frames this team today.",
+      "Two or three clean sentences that can be read exactly as written.",
+      "One short team note for a fast toss.",
+      "Opponent or series-specific angle.",
+      "Off-air reminder or production note.",
       "One clean slow-inning team hook.",
       "Verified / Likely / Speculative / Color-Only",
       "Pronunciations, missing records, local leads, coach details to confirm."
@@ -1805,6 +2007,10 @@ function broadcastResearchTemplateRows() {
       "Tethered color hook from hometown, name, school, previous college, or region.",
       "Short manual note that also appears at the top of the player NOTE overlay.",
       "Ready-to-say sentence for live use.",
+      "Two or three conversational sentences that can be read verbatim.",
+      "One compact note for a quick mention.",
+      "Matchup or series angle tied to this player.",
+      "Off-air reminder, source note, or question.",
       "Odd but usable hook tied back to the player.",
       "Verified",
       "Any uncertain facts or pronunciation questions."
@@ -1983,6 +2189,10 @@ function mergePlayers(imported) {
         classYear: existing.classYear || player.classYear || "",
         height: existing.height || player.height || "",
         weight: existing.weight || player.weight || "",
+        storyRead: existing.storyRead || player.storyRead || "",
+        quickHit: existing.quickHit || player.quickHit || "",
+        matchupNote: existing.matchupNote || player.matchupNote || "",
+        producerNote: existing.producerNote || player.producerNote || "",
         notes: player.notes || existing.notes || "",
         handedness: existing.handedness || player.handedness || "",
         batsThrows: existing.batsThrows || player.batsThrows || "",
@@ -1999,6 +2209,10 @@ function mergePlayers(imported) {
     } else {
       const filled = {
         ...player,
+        storyRead: player.storyRead || "",
+        quickHit: player.quickHit || "",
+        matchupNote: player.matchupNote || "",
+        producerNote: player.producerNote || "",
         research: normalizeBroadcastResearch(player.research),
         stats: { ...emptyStats(), ...(player.stats || {}) },
         confStats: { ...emptyStats(), ...(player.confStats || {}) }
@@ -2067,7 +2281,7 @@ function playerNumberMergeKey(player = {}) {
 function playerDataWeight(player = {}) {
   const statWeight = (line) => Object.values(line || {}).reduce((sum, value) => sum + (toNumber(value) ? 1 : 0), 0);
   const researchWeight = broadcastResearchHasText(player.research) ? 5 : 0;
-  return statWeight(player.stats) + statWeight(player.confStats) + researchWeight + [player.number, player.position, player.hometown, player.height, player.weight, player.handedness, player.batsThrows, player.highSchool, player.previousSchool, player.previousStarts, player.notes].filter(Boolean).length;
+  return statWeight(player.stats) + statWeight(player.confStats) + researchWeight + [player.number, player.position, player.hometown, player.height, player.weight, player.handedness, player.batsThrows, player.highSchool, player.previousSchool, player.previousStarts, player.storyRead, player.quickHit, player.matchupNote, player.producerNote, player.notes].filter(Boolean).length;
 }
 
 function referencedPlayerIds() {
@@ -2113,7 +2327,7 @@ function mergeDuplicateStatLine(target = {}, source = {}) {
 }
 
 function mergePlayerIdentity(target, source) {
-  ["number", "first", "last", "pronunciation", "position", "hometown", "classYear", "height", "weight", "handedness", "batsThrows", "highSchool", "previousSchool", "previousStarts", "notes"].forEach((field) => {
+  ["number", "first", "last", "pronunciation", "position", "hometown", "classYear", "height", "weight", "handedness", "batsThrows", "highSchool", "previousSchool", "previousStarts", "storyRead", "quickHit", "matchupNote", "producerNote", "notes"].forEach((field) => {
     if (!String(target[field] || "").trim() && String(source[field] || "").trim()) target[field] = source[field];
   });
   target.research = mergeBroadcastResearch(target.research, source.research);
@@ -2258,225 +2472,77 @@ function mergeDuplicatePlayers() {
   }
 }
 
+function prestoSportsImport() {
+  if (!window.PrestoSports) {
+    throw new Error("PrestoSports import module did not load.");
+  }
+  return window.PrestoSports;
+}
+
+function prestoImportDeps() {
+  return {
+    activeSide: state.activeSide,
+    parseCsv,
+    rowHasHeaders,
+    valueFrom,
+    valueFromFirst,
+    toNumber,
+    uid
+  };
+}
+
 function detectPrestoVariant(headers) {
-  const lower = headers.map((h) => String(h || "").trim().toLowerCase());
-  const has = (col) => lower.includes(col);
-  if (has("era") && has("whip")) return "pitching";
-  if (has("tc") && has("f%")) return "fielding";
-  if (has("tb") && has("sb") && !has("ab")) return "baserunning";
-  if (has("ab") && (has("avg") || has("obp"))) return "hitting";
-  return null;
+  return prestoSportsImport().detectVariant(headers);
 }
 
 function isPrestoCsvHeader(headers) {
-  const trimmed = headers.map((h) => String(h || "").trim());
-  return rowHasHeaders(trimmed, ["#", "Name"]) && Boolean(detectPrestoVariant(trimmed));
+  return prestoSportsImport().isCsvHeader(headers, { rowHasHeaders });
 }
 
 function splitPrestoName(value) {
-  const collapsed = String(value || "").replace(/\s+/g, " ").trim();
-  if (!collapsed) return { first: "", last: "" };
-  if (collapsed.includes(",")) {
-    const [last, ...rest] = collapsed.split(",");
-    return {
-      first: rest.join(",").trim(),
-      last: last.trim()
-    };
-  }
-  const idx = collapsed.indexOf(" ");
-  if (idx < 0) return { first: "", last: collapsed };
-  return { first: collapsed.slice(0, idx).trim(), last: collapsed.slice(idx + 1).trim() };
+  return prestoSportsImport().splitName(value);
 }
 
 function isSupportedPrestoRosterFilename(filename) {
-  const lower = String(filename || "").toLowerCase();
-  return lower.endsWith(".trx") || lower.endsWith(".trx.txt") || lower.endsWith(".txt");
+  return prestoSportsImport().isSupportedRosterFilename(filename);
 }
 
-const prestoStatMaps = {
-  hitting: (row, headers) => ({
-    GP: toNumber(valueFrom(row, headers, "gp")),
-    PA: toNumber(valueFrom(row, headers, "pa")),
-    AB: toNumber(valueFrom(row, headers, "ab")),
-    H: toNumber(valueFrom(row, headers, "h")),
-    "2B": toNumber(valueFrom(row, headers, "2b")),
-    "3B": toNumber(valueFrom(row, headers, "3b")),
-    HR: toNumber(valueFrom(row, headers, "hr")),
-    RBI: toNumber(valueFrom(row, headers, "rbi")),
-    BB: toNumber(valueFrom(row, headers, "bb")),
-    SO: toNumber(valueFrom(row, headers, "k")),
-    HBP: toNumber(valueFrom(row, headers, "hbp")),
-    SF: toNumber(valueFrom(row, headers, "sf"))
-  }),
-  baserunning: (row, headers) => ({
-    R: toNumber(valueFrom(row, headers, "r")),
-    TB: toNumber(valueFrom(row, headers, "tb")),
-    SB: toNumber(valueFrom(row, headers, "sb")),
-    CS: toNumber(valueFrom(row, headers, "cs"))
-  }),
-  pitching: (row, headers) => ({
-    ERA: toNumber(valueFrom(row, headers, "era")),
-    W: toNumber(valueFrom(row, headers, "w")),
-    L: toNumber(valueFrom(row, headers, "l")),
-    P_GP: toNumber(valueFromFirst(row, headers, ["app", "apps", "gp", "appearances"])),
-    GS: toNumber(valueFrom(row, headers, "gs")),
-    IP: toNumber(valueFrom(row, headers, "ip")),
-    P_H: toNumber(valueFrom(row, headers, "h")),
-    P_R: toNumber(valueFrom(row, headers, "r")),
-    P_ER: toNumber(valueFrom(row, headers, "er")),
-    P_BB: toNumber(valueFrom(row, headers, "bb")),
-    P_SO: toNumber(valueFrom(row, headers, "k")),
-    P_HR: toNumber(valueFrom(row, headers, "hr")),
-    P_2B: toNumber(valueFrom(row, headers, "2b")),
-    P_3B: toNumber(valueFrom(row, headers, "3b")),
-    WHIP: toNumber(valueFrom(row, headers, "whip")),
-    BF: toNumber(valueFrom(row, headers, "bf")),
-    P_WP: toNumber(valueFrom(row, headers, "wp")),
-    P_HBP: toNumber(valueFrom(row, headers, "hbp")),
-    P_AB: toNumber(valueFrom(row, headers, "ab")),
-    CG: toNumber(valueFrom(row, headers, "cg")),
-    SHO: toNumber(valueFrom(row, headers, "sho")),
-    SV: toNumber(valueFrom(row, headers, "sv")),
-    SFA: toNumber(valueFrom(row, headers, "sfa")),
-    SHA: toNumber(valueFrom(row, headers, "sha"))
-  }),
-  fielding: (row, headers) => ({
-    TC: toNumber(valueFrom(row, headers, "tc")),
-    PO: toNumber(valueFrom(row, headers, "po")),
-    A: toNumber(valueFrom(row, headers, "a")),
-    E: toNumber(valueFrom(row, headers, "e")),
-    F_PCT: toNumber(valueFrom(row, headers, "f%")),
-    DP: toNumber(valueFrom(row, headers, "dp")),
-    SBA: toNumber(valueFrom(row, headers, "sba")),
-    RCS: toNumber(valueFrom(row, headers, "rcs")),
-    RCS_PCT: toNumber(valueFrom(row, headers, "rcs%")),
-    PB: toNumber(valueFrom(row, headers, "pb")),
-    CI: toNumber(valueFrom(row, headers, "ci"))
-  })
-};
-
-function importPrestoStatsFromCsv(text, filename, scope = "overall") {
-  const rows = parseCsv(text);
-  const headerRowIndex = rows.findIndex((row) => rowHasHeaders(row, ["#", "Name"]));
-  if (headerRowIndex < 0) {
-    throw new Error("Could not find a PrestoSports header row (#, Name, ...).");
-  }
-  const headers = rows[headerRowIndex].map((header) => String(header).trim());
-  const variant = detectPrestoVariant(headers);
-  if (!variant) {
-    throw new Error("Could not detect PrestoSports CSV variant (hitting / baserunning / pitching / fielding).");
-  }
-  const statMapper = prestoStatMaps[variant];
-  const bucket = scope === "conference" ? "confStats" : "stats";
-
-  const imported = [];
-  rows.slice(headerRowIndex + 1).forEach((row) => {
-    const number = String(valueFrom(row, headers, "#") || "").trim();
-    const rawName = valueFrom(row, headers, "Name");
-    const { first, last } = splitPrestoName(rawName);
-    if (!number && !first && !last) return;
-
-    const partial = statMapper(row, headers);
-    const player = {
-      id: uid("player"),
-      number,
-      first,
-      last,
-      pronunciation: "",
-      position: String(valueFrom(row, headers, "Pos") || "").trim(),
-      hometown: "",
-      classYear: String(valueFrom(row, headers, "Yr") || "").trim(),
-      height: "",
-      weight: "",
-      notes: "",
-      handedness: "",
-      side: state.activeSide,
-      stats: bucket === "stats" ? partial : {},
-      confStats: bucket === "confStats" ? partial : {}
-    };
-    imported.push(player);
-  });
-
+function finishPrestoImport(imported, source) {
   mergePlayers(imported);
-
-  state.sources.unshift({
-    id: uid("source"),
-    type: "csv",
-    name: filename,
-    importedAt: new Date().toISOString(),
-    detail: `${imported.length} ${variant} rows (${scope})`,
-    source: "presto",
-    scope,
-    variant
-  });
-
+  state.sources.unshift(source);
   if (!activeChart().lineup.some(Boolean)) autoFillLineup();
   saveState();
   render();
+}
+
+function clearPrestoStatSliceForImport(scope, variant) {
+  const keys = typeof prestoSportsImport().statKeysForVariant === "function"
+    ? prestoSportsImport().statKeysForVariant(variant)
+    : [];
+  if (!keys.length) return;
+  const bucket = scope === "conference" ? "confStats" : "stats";
+  playersForSide(state.activeSide).forEach((player) => {
+    player[bucket] = { ...emptyStats(), ...(player[bucket] || {}) };
+    keys.forEach((key) => {
+      player[bucket][key] = 0;
+    });
+  });
+}
+
+function importPrestoStatsFromCsv(text, filename, scope = "overall") {
+  const result = prestoSportsImport().parseStatsCsv(text, filename, scope, prestoImportDeps());
+  if (result.imported.length) clearPrestoStatSliceForImport(result.scope, result.variant);
+  finishPrestoImport(result.imported, result.source);
 }
 
 function importPrestoRosterFromTrx(text, filename) {
-  const lines = String(text || "").split(/\r?\n/);
-  const imported = [];
-  lines.forEach((rawLine) => {
-    if (!rawLine.trim()) return;
-    const fields = rawLine.split("@").map((f) => f.trim());
-    if (fields.length < 6) return;
-    const jersey = fields[1] || "";
-    const fullName = fields[4] || "";
-    const position = fields[5] || "";
-    const height = fields[6] || "";
-    const weight = fields[7] || "";
-    const hometown = fields[8] || "";
-    if (!jersey && !fullName) return;
-    const { first, last } = splitPrestoName(fullName);
-    let handedness = "";
-    if (/^LHP/i.test(position)) handedness = "L";
-    else if (/^RHP/i.test(position)) handedness = "R";
-    imported.push({
-      id: uid("player"),
-      number: jersey,
-      first,
-      last,
-      pronunciation: "",
-      position,
-      hometown,
-      classYear: "",
-      height,
-      weight,
-      notes: "",
-      handedness,
-      side: state.activeSide,
-      stats: {},
-      confStats: {}
-    });
-  });
-
-  if (!imported.length) {
-    throw new Error("No roster rows parsed from this TRX/TXT roster file.");
-  }
-
-  mergePlayers(imported);
-
-  state.sources.unshift({
-    id: uid("source"),
-    type: String(filename || "").toLowerCase().endsWith(".txt") ? "txt" : "trx",
-    name: filename,
-    importedAt: new Date().toISOString(),
-    detail: `${imported.length} roster rows`,
-    source: "presto",
-    scope: "roster",
-    variant: "roster"
-  });
-
-  if (!activeChart().lineup.some(Boolean)) autoFillLineup();
-  saveState();
-  render();
+  const result = prestoSportsImport().parseRosterTrx(text, filename, prestoImportDeps());
+  finishPrestoImport(result.imported, result.source);
 }
 
 const boxScoreLineStats = [
-  "AB", "H", "2B", "3B", "HR", "BB", "SO", "RBI", "R", "SB", "CS", "HBP",
-  "IP", "P_H", "P_R", "P_ER", "P_HR", "P_BB", "P_SO", "P_HBP", "P_WP", "BF", "Pitches"
+  "AB", "H", "2B", "3B", "HR", "BB", "SO", "RBI", "R", "SB", "CS", "HBP", "SF", "SH",
+  "IP", "P_H", "P_R", "P_ER", "P_HR", "P_BB", "P_SO", "P_HBP", "P_WP", "BF", "Pitches", "SFA", "SHA"
 ];
 const boxScoreStatAliases = {
   AB: "AB",
@@ -2519,6 +2585,19 @@ const boxScoreStatAliases = {
   HBP: "HBP",
   HP: "HBP",
   HITBYPITCH: "HBP",
+  SF: "SF",
+  SACFLY: "SF",
+  SACRIFICEFLY: "SF",
+  SACRIFICEFLIES: "SF",
+  SH: "SH",
+  SACHIT: "SH",
+  SACHITS: "SH",
+  SACBUNT: "SH",
+  SACBUNTS: "SH",
+  SACRIFICEHIT: "SH",
+  SACRIFICEHITS: "SH",
+  SFA: "SFA",
+  SHA: "SHA",
   IP: "IP",
   INNINGSPITCHED: "IP"
 };
@@ -2538,6 +2617,10 @@ const boxScorePitchingStatHeaders = {
   HITBATTER: "P_HBP",
   HITBATTERS: "P_HBP",
   WILDPITCHES: "P_WP",
+  SACFLIESAGAINST: "SFA",
+  SACRIFICEFLIESAGAINST: "SFA",
+  SACHITSAGAINST: "SHA",
+  SACRIFICEHITSAGAINST: "SHA",
   NUMBEROFPITCHES: "Pitches"
 };
 
@@ -2818,7 +2901,7 @@ function saveImportedBoxScore(lines, filename, meta = {}, sourceFormat = "CSV") 
     resultNote: meta.resultNote || "",
     filename,
     format,
-    source: meta.source || "gamechanger",
+    source: meta.source || "presto",
     sourceUrl: meta.sourceUrl || "",
     importedAt: new Date().toISOString(),
     lines
@@ -2835,7 +2918,7 @@ function saveImportedBoxScore(lines, filename, meta = {}, sourceFormat = "CSV") 
     name: filename,
     importedAt: box.importedAt,
     detail: `${lines.length} players, ${box.opponent || "opponent unknown"} ${box.gameDate}`,
-    source: meta.source || "gamechanger",
+    source: meta.source || "presto",
     scope: meta.scope || "box-score",
     variant: meta.variant || format,
     boxImportKey: importKey
@@ -3006,6 +3089,8 @@ const prestoXmlStatAliases = {
     BB: ["bb", "walk", "walks", "baseonballs"],
     SO: ["so", "k", "ks", "strikeout", "strikeouts"],
     HBP: ["hbp", "hb", "hp", "hitbypitch"],
+    SF: ["sf", "sacfly", "sacflies", "sacrificeflies"],
+    SH: ["sh", "sac", "sachit", "sachits", "sacbunt", "sacbunts", "sacrificehits"],
     SB: ["sb", "stolenbase", "stolenbases"],
     CS: ["cs", "caughtstealing"]
   },
@@ -3019,6 +3104,8 @@ const prestoXmlStatAliases = {
     P_SO: ["so", "k", "ks", "strikeout", "strikeouts"],
     P_HBP: ["hbp", "hb", "hitbatter", "hitbatters", "hitbypitch"],
     P_WP: ["wp", "wildpitch", "wildpitches"],
+    SFA: ["sfa", "sf", "sacfliesallowed", "sacrificefliesallowed"],
+    SHA: ["sha", "sh", "sachitsallowed", "sacrificehitsallowed", "sacbuntsallowed"],
     BF: ["bf", "bfp", "battersfaced"],
     Pitches: ["np", "pitches", "pitchcount", "numberofpitches", "numpitches"]
   }
@@ -3510,6 +3597,7 @@ function eventDelta(result) {
   if (result === "hbp") delta.HBP = 1;
   if (result === "strikeout") delta.SO = 1;
   if (result === "sacFly") delta.SF = 1;
+  if (result === "sacBunt") delta.SH = 1;
   if (result === "balk") delta.BK = 1;
 
   return delta;
@@ -3577,8 +3665,8 @@ const notationStatMap = {
   "1B": "1B", "2B": "2B", "3B": "3B", "HR": "HR",
   "BB": "BB", "IBB": "IBB", "K": "K", "KC": "KC", "KL": "KC", "KPB": "KPB", "K PB": "KPB", "KWP": "KWP", "K WP": "KWP",
   "HBP": "HBP", "BI": "BI", "CI": "CI", "BK": "BALK", "BALK": "BALK", "ROE": "ROE", "E": "ERR", "ERR": "ERR",
-  "FC": "FC", "SF": "SF",
-  "SAC": "SF", "SH": "SF"
+  "FC": "FC", "SF": "SF", "SAC FLY": "SF",
+  "SAC": "SACB", "SH": "SACB", "SAC BUNT": "SACB", "BUNT SAC": "SACB"
 };
 
 const notationSuggestions = [
@@ -3633,7 +3721,7 @@ function buntReachActionKey(text) {
 
 function isSacrificeBuntOutNotation(text) {
   const compact = compactPlayNotation(text).replace(/\s+/g, "");
-  return /^SB(?:DP|TP)$/.test(compact) || /^SB(?:[1-9U](?:-[1-9U])+)$/.test(compact);
+  return /^(?:SB|SH|SAC)(?:DP|TP)$/.test(compact) || /^(?:SB|SH|SAC)(?:[1-9U](?:-[1-9U])+)$/.test(compact);
 }
 
 function notationActionKey(text) {
@@ -3667,8 +3755,8 @@ const chartActions = {
   BI: { label: "BI", result: "out", notation: "BI", pitcher: { BF: 1 } },
   CI: { label: "CI", result: "catcherInterference", notation: "CI", pitcher: { BF: 1 } },
   BALK: { label: "Balk", result: "balk", notation: "BK", pitcher: {}, noPlateAppearance: true, advanceBatter: false },
-  SF: { label: "SF", result: "sacFly", notation: "SF", pitcher: { BF: 1 } },
-  SACB: { label: "SB", result: "sacBunt", notation: "SB", pitcher: { BF: 1 } },
+  SF: { label: "SF", result: "sacFly", notation: "SF", pitcher: { BF: 1, SFA: 1 } },
+  SACB: { label: "SH", result: "sacBunt", notation: "SH", pitcher: { BF: 1, SHA: 1 } },
   ROE: { label: "ROE", result: "reachedError", notation: "ROE", pitcher: { BF: 1 }, inning: { E: 1 } },
   ERR: { label: "E", result: "out", notation: "E", pitcher: {}, inning: { E: 1 } },
   FC: { label: "FC", result: "fieldersChoice", notation: "FC", pitcher: { BF: 1 } }
@@ -4240,7 +4328,7 @@ function applyAutomaticRunnerAdvancements(sourceCell, sourceCellKey, actionKey, 
 }
 
 function blankPitchingLine() {
-  return { outs: 0, H: 0, R: 0, ER: 0, BB: 0, K: 0, KC: 0, HR: 0, "2B": 0, "3B": 0, HBP: 0, WP: 0, BF: 0, pitches: 0, strikes: 0, balls: 0, fouls: 0, twoStrikePitches: 0, BK: 0 };
+  return { outs: 0, H: 0, R: 0, ER: 0, BB: 0, K: 0, KC: 0, HR: 0, "2B": 0, "3B": 0, HBP: 0, WP: 0, BF: 0, pitches: 0, strikes: 0, balls: 0, fouls: 0, twoStrikePitches: 0, BK: 0, SFA: 0, SHA: 0 };
 }
 
 const pitchingLiveToSeasonStat = {
@@ -4257,7 +4345,9 @@ const pitchingLiveToSeasonStat = {
   BF: "BF",
   pitches: "Pitches",
   strikes: "Strikes",
-  BK: "P_BK"
+  BK: "P_BK",
+  SFA: "SFA",
+  SHA: "SHA"
 };
 
 function applyPitchingStatUpdateToStats(stats, key, value) {
@@ -4360,7 +4450,9 @@ const pitcherAdjustmentFields = [
   { key: "HBP", label: "HBP" },
   { key: "WP", label: "WP" },
   { key: "BF", label: "BF" },
-  { key: "BK", label: "BK" }
+  { key: "BK", label: "BK" },
+  { key: "SFA", label: "SFA" },
+  { key: "SHA", label: "SHA" }
 ];
 
 function setPitcherUpdateValue(cell, pitcherId, key, value) {
@@ -4550,8 +4642,8 @@ function teamSetupHtml(side) {
         <label>Location <input type="text" data-team-meta-side="${side}" data-team-meta-field="location" value="${escapeHtml(meta.location)}" placeholder="Garden City, KS" /></label>
         <label>Conference <input type="text" data-team-meta-side="${side}" data-team-meta-field="conferenceName" value="${escapeHtml(meta.conferenceName)}" placeholder="KJCCC" /></label>
         <label>League <input type="text" data-team-meta-side="${side}" data-team-meta-field="leagueName" value="${escapeHtml(meta.leagueName)}" placeholder="NJCAA" /></label>
-        <label>Overall record <input type="text" data-team-meta-side="${side}" data-team-meta-field="overallRecord" value="${escapeHtml(meta.overallRecord)}" placeholder="21-31" /></label>
-        <label>Conference record <input type="text" data-team-meta-side="${side}" data-team-meta-field="conferenceRecord" value="${escapeHtml(meta.conferenceRecord)}" placeholder="13-14" /></label>
+        ${currentRecordFieldDefinitions.map((definition) => currentRecordSetupFieldHtml(side, meta, definition)).join("")}
+        <label>Win streak <input type="text" data-team-meta-side="${side}" data-team-meta-field="winStreak" value="${escapeHtml(meta.winStreak)}" placeholder="W2 / L1" /></label>
         <label>Primary color <input type="color" data-team-meta-side="${side}" data-team-meta-field="primaryColor" value="${escapeHtml(safeHex(meta.primaryColor, "#167052"))}" /></label>
       </div>
     </div>
@@ -4560,7 +4652,7 @@ function teamSetupHtml(side) {
     </label>
     <div class="setup-toggle-grid">
       <label class="setting-toggle"><input type="checkbox" data-team-toggle="${side}" data-team-meta-field="showSnapshot" ${meta.showSnapshot ? "checked" : ""} /> Show team stat snapshot</label>
-      <label class="setting-toggle"><input type="checkbox" data-team-toggle="${side}" data-team-meta-field="showRecords" ${meta.showRecords ? "checked" : ""} /> Show decade records</label>
+      <label class="setting-toggle"><input type="checkbox" data-team-toggle="${side}" data-team-meta-field="showRecords" ${meta.showRecords ? "checked" : ""} /> Show record history</label>
       <label class="setting-toggle"><input type="checkbox" data-team-toggle="${side}" data-team-meta-field="showCoaches" ${meta.showCoaches ? "checked" : ""} /> Show coaching staff</label>
     </div>
     <label>HUD notes
@@ -4570,12 +4662,45 @@ function teamSetupHtml(side) {
       <textarea data-chart-hud-field="defenseNotes" rows="3" placeholder="Defensive tendencies, shifts, catcher notes...">${escapeHtml(activeChart().hud.defenseNotes)}</textarea>
     </label>
     <div class="setup-subsection">
-      <div class="mini-section-title"><strong>Previous Records</strong><span>Last decade</span></div>
-      <div class="setup-record-grid">
+      <div class="mini-section-title"><strong>Program Milestones</strong><span>All-time context</span></div>
+      <div class="setup-milestone-grid">
+        <label>Seasons of baseball <input type="text" data-team-meta-side="${side}" data-team-meta-field="seasonsOfBaseball" value="${escapeHtml(meta.seasonsOfBaseball)}" placeholder="54" /></label>
+        <label>First season <input type="text" data-team-meta-side="${side}" data-team-meta-field="firstSeason" value="${escapeHtml(meta.firstSeason)}" placeholder="1971" /></label>
+        <label>All-time record <input type="text" data-team-meta-side="${side}" data-team-meta-field="allTimeRecord" value="${escapeHtml(meta.allTimeRecord)}" placeholder="1,245-978" /></label>
+        <label>Postseason appearances <input type="text" data-team-meta-side="${side}" data-team-meta-field="postseasonAppearances" value="${escapeHtml(meta.postseasonAppearances)}" placeholder="22" /></label>
+        <label>Region VI tourney apps <input type="text" data-team-meta-side="${side}" data-team-meta-field="regionTournamentAppearances" value="${escapeHtml(meta.regionTournamentAppearances)}" placeholder="18" /></label>
+        <label>World Series appearances <input type="text" data-team-meta-side="${side}" data-team-meta-field="worldSeriesAppearances" value="${escapeHtml(meta.worldSeriesAppearances)}" placeholder="3" /></label>
+        <label>World Series years <input type="text" data-team-meta-side="${side}" data-team-meta-field="worldSeriesAppearanceYears" value="${escapeHtml(meta.worldSeriesAppearanceYears)}" placeholder="1998, 2012, 2025" /></label>
+        <label>Most wins in a season <input type="text" data-team-meta-side="${side}" data-team-meta-field="mostWinsInSeason" value="${escapeHtml(meta.mostWinsInSeason)}" placeholder="52" /></label>
+        <label>Most-wins season <input type="text" data-team-meta-side="${side}" data-team-meta-field="mostWinsSeason" value="${escapeHtml(meta.mostWinsSeason)}" placeholder="2025" /></label>
+        <label>Fewest wins in a season <input type="text" data-team-meta-side="${side}" data-team-meta-field="fewestWinsInSeason" value="${escapeHtml(meta.fewestWinsInSeason)}" placeholder="8" /></label>
+        <label>Fewest-wins season <input type="text" data-team-meta-side="${side}" data-team-meta-field="fewestWinsSeason" value="${escapeHtml(meta.fewestWinsSeason)}" placeholder="1984" /></label>
+      </div>
+    </div>
+    <div class="setup-subsection">
+      <div class="mini-section-title"><strong>Program Titles</strong><span>Counts and years</span></div>
+      <div class="setup-title-grid">
+        <label>Conference titles <input type="text" data-team-meta-side="${side}" data-team-meta-field="conferenceTitles" value="${escapeHtml(meta.conferenceTitles)}" placeholder="12" /></label>
+        <label>Conference years <input type="text" data-team-meta-side="${side}" data-team-meta-field="conferenceTitleYears" value="${escapeHtml(meta.conferenceTitleYears)}" placeholder="2019, 2021, 2024" /></label>
+        <label>Region VI titles <input type="text" data-team-meta-side="${side}" data-team-meta-field="regionalTitles" value="${escapeHtml(meta.regionalTitles)}" placeholder="3" /></label>
+        <label>Region VI years <input type="text" data-team-meta-side="${side}" data-team-meta-field="regionalTitleYears" value="${escapeHtml(meta.regionalTitleYears)}" placeholder="2017, 2022, 2025" /></label>
+        <label>National titles <input type="text" data-team-meta-side="${side}" data-team-meta-field="nationalTitles" value="${escapeHtml(meta.nationalTitles)}" placeholder="1" /></label>
+        <label>National title years <input type="text" data-team-meta-side="${side}" data-team-meta-field="nationalTitleYears" value="${escapeHtml(meta.nationalTitleYears)}" placeholder="2025" /></label>
+      </div>
+    </div>
+    <div class="setup-subsection">
+      <div class="mini-section-title"><strong>Previous Records</strong><span>Season result and postseason</span></div>
+      <div class="setup-record-list">
         ${meta.records.map((row, index) => `
-          <input data-team-record-side="${side}" data-team-record-index="${index}" data-team-record-field="season" value="${escapeHtml(row.season)}" placeholder="2025" />
-          <input data-team-record-side="${side}" data-team-record-index="${index}" data-team-record-field="overall" value="${escapeHtml(row.overall)}" placeholder="21-31" />
-          <input data-team-record-side="${side}" data-team-record-index="${index}" data-team-record-field="conference" value="${escapeHtml(row.conference)}" placeholder="13-14" />
+          <article class="setup-record-editor">
+            <input data-team-record-side="${side}" data-team-record-index="${index}" data-team-record-field="season" value="${escapeHtml(row.season)}" placeholder="2025" aria-label="Season" />
+            <input data-team-record-side="${side}" data-team-record-index="${index}" data-team-record-field="overall" value="${escapeHtml(row.overall)}" placeholder="21-31" aria-label="Overall record" />
+            <input data-team-record-side="${side}" data-team-record-index="${index}" data-team-record-field="conference" value="${escapeHtml(row.conference)}" placeholder="13-14" aria-label="Conference record" />
+            <input data-team-record-side="${side}" data-team-record-index="${index}" data-team-record-field="postseasonFinish" value="${escapeHtml(row.postseasonFinish)}" placeholder="Region VI semi / JUCO WS" aria-label="Postseason finish" />
+            <label class="setting-toggle"><input type="checkbox" data-team-record-side="${side}" data-team-record-index="${index}" data-team-record-field="wonConference" ${row.wonConference ? "checked" : ""} /> Conf</label>
+            <label class="setting-toggle"><input type="checkbox" data-team-record-side="${side}" data-team-record-index="${index}" data-team-record-field="wonRegion" ${row.wonRegion ? "checked" : ""} /> Region VI</label>
+            <label class="setting-toggle"><input type="checkbox" data-team-record-side="${side}" data-team-record-index="${index}" data-team-record-field="wonWorldSeries" ${row.wonWorldSeries ? "checked" : ""} /> WS</label>
+          </article>
         `).join("")}
       </div>
     </div>
@@ -4594,6 +4719,11 @@ function teamSetupHtml(side) {
             <div>
               <input data-coach-side="${side}" data-coach-index="${index}" data-coach-field="name" value="${escapeHtml(coach.name)}" placeholder="Name" />
               <input data-coach-side="${side}" data-coach-index="${index}" data-coach-field="title" value="${escapeHtml(coach.title)}" placeholder="Title" />
+              <div class="coach-setup-stat-grid">
+                <input data-coach-side="${side}" data-coach-index="${index}" data-coach-field="yearsWithProgram" value="${escapeHtml(coach.yearsWithProgram)}" placeholder="Years with program" />
+                <input data-coach-side="${side}" data-coach-index="${index}" data-coach-field="programRecord" value="${escapeHtml(coach.programRecord)}" placeholder="Program record" />
+                <input data-coach-side="${side}" data-coach-index="${index}" data-coach-field="careerRecord" value="${escapeHtml(coach.careerRecord)}" placeholder="Career record" />
+              </div>
               <textarea data-coach-side="${side}" data-coach-index="${index}" data-coach-field="bio" rows="2" placeholder="Bio / notes">${escapeHtml(coach.bio)}</textarea>
             </div>
             <button type="button" class="danger" data-delete-coach="${side}" data-coach-index="${index}">Delete</button>
@@ -4923,7 +5053,7 @@ function syncInningBaseTotals(chart, inning) {
 
 function tonightLineForPlayer(playerId) {
   const tonightEvents = activeGameEvents().filter((event) => event.playerId === playerId);
-  const line = { PA: 0, AB: 0, H: 0, "2B": 0, "3B": 0, HR: 0, BB: 0, SO: 0, HBP: 0, RBI: 0, R: 0 };
+  const line = { PA: 0, AB: 0, H: 0, "2B": 0, "3B": 0, HR: 0, BB: 0, SO: 0, HBP: 0, SF: 0, SH: 0, RBI: 0, R: 0 };
   tonightEvents.forEach((event) => {
     const delta = eventDelta(event.result);
     Object.entries(delta).forEach(([key, value]) => {
@@ -5000,7 +5130,7 @@ function seriesBatterStats(playerId) {
 }
 
 function livePitchingLineHasData(line = {}) {
-  return ["outs", "H", "R", "ER", "BB", "K", "HR", "2B", "3B", "HBP", "WP", "BF", "pitches", "strikes", "BK"]
+  return ["outs", "H", "R", "ER", "BB", "K", "HR", "2B", "3B", "HBP", "WP", "BF", "pitches", "strikes", "BK", "SFA", "SHA"]
     .some((key) => toNumber(line[key]) > 0);
 }
 
@@ -5018,6 +5148,8 @@ function addLivePitchingLineToStats(stats, line = {}) {
   stats.P_WP = Math.max(0, toNumber(stats.P_WP) + toNumber(line.WP));
   stats.P_BK = Math.max(0, toNumber(stats.P_BK) + toNumber(line.BK));
   stats.BK = Math.max(0, toNumber(stats.BK) + toNumber(line.BK));
+  stats.SFA = Math.max(0, toNumber(stats.SFA) + toNumber(line.SFA));
+  stats.SHA = Math.max(0, toNumber(stats.SHA) + toNumber(line.SHA));
   stats.BF = Math.max(0, toNumber(stats.BF) + toNumber(line.BF));
   stats.Pitches = Math.max(0, toNumber(stats.Pitches) + toNumber(line.pitches));
   stats.Strikes = Math.max(0, toNumber(stats.Strikes) + toNumber(line.strikes));
@@ -5070,7 +5202,7 @@ function hasSeriesStats(player, kind) {
 }
 
 function gameLineForPlayer(playerId, gameId) {
-  const line = { PA: 0, AB: 0, H: 0, "2B": 0, "3B": 0, HR: 0, BB: 0, SO: 0, HBP: 0, RBI: 0, SB: 0, CS: 0 };
+  const line = { PA: 0, AB: 0, H: 0, "2B": 0, "3B": 0, HR: 0, BB: 0, SO: 0, HBP: 0, SF: 0, SH: 0, RBI: 0, SB: 0, CS: 0 };
   const events = (state.events || []).filter((event) => event.gameId === gameId && event.playerId === playerId);
   events.forEach((event) => {
     const delta = eventDelta(event.result);
@@ -5283,7 +5415,7 @@ function hudStatChip(label, value, type = "neutral") {
 }
 
 const statExplanationData = {
-  PA: { title: "PA", formula: "Plate appearances are AB + BB + HBP + SF when an explicit PA total is not available.", example: "Example: 40 AB, 8 BB, 2 HBP, and 1 SF is 51 PA." },
+  PA: { title: "PA", formula: "Plate appearances are AB + BB + HBP + SF + SH when an explicit PA total is not available.", example: "Example: 40 AB, 8 BB, 2 HBP, 1 SF, and 1 SH is 52 PA." },
   AB: { title: "AB", formula: "Official at-bats exclude walks, hit by pitch, sacrifice flies, and some other plate appearances.", example: "Example: a walk counts as a PA but not an AB." },
   AVG: { title: "AVG", formula: "Hits divided by at-bats.", example: "Example: 3 hits in 10 at-bats is .300." },
   HIT: { title: "H", formula: "Hits recorded by a batter.", example: "Example: a single, double, triple, and homer each add one hit." },
@@ -5556,10 +5688,10 @@ function chunkPills(pills, size) {
   return rows;
 }
 
-const batterStatKeys = ["GP", "PA", "AB", "H", "2B", "3B", "HR", "RBI", "R", "BB", "SO", "HBP", "SF", "SB", "CS", "TB"];
-const pitcherStatKeys = ["P_GP", "IP", "ERA", "WHIP", "W", "L", "GS", "BF", "BAA", "Pitches", "P_H", "P_R", "P_ER", "P_HR", "P_BB", "P_SO", "P_BK", "P_HBP", "P_WP"];
+const batterStatKeys = ["GP", "PA", "AB", "H", "2B", "3B", "HR", "RBI", "R", "BB", "SO", "HBP", "SF", "SH", "SB", "CS", "TB", "XBH", "HDP", "GO", "FO", "GO_FO"];
+const pitcherStatKeys = ["P_GP", "IP", "ERA", "WHIP", "W", "L", "GS", "BF", "BAA", "Pitches", "P_H", "P_R", "P_ER", "P_HR", "P_BB", "P_SO", "P_K9", "P_BK", "P_HBP", "P_WP"];
 const nonConferenceSubtractKeys = [
-  "GP", "PA", "AB", "H", "2B", "3B", "HR", "RBI", "R", "BB", "SO", "HBP", "SF", "SB", "CS", "TB",
+  "GP", "PA", "AB", "H", "2B", "3B", "HR", "RBI", "R", "BB", "SO", "HBP", "SF", "SH", "SB", "CS", "TB", "XBH", "HDP", "GO", "FO",
   "P_GP", "W", "L", "GS", "BF", "Pitches", "Strikes", "BK", "P_H", "P_R", "P_ER", "P_HR", "P_2B", "P_3B", "P_BB", "P_SO", "P_BK", "P_HBP", "P_WP", "P_AB", "CG", "SHO", "SV", "SFA", "SHA",
   "TC", "PO", "A", "E", "DP", "SBA", "RCS", "PB", "CI"
 ];
@@ -5592,9 +5724,11 @@ function calculatePitchingRates(stats) {
   if (outs > 0) {
     stats.ERA = (toNumber(stats.P_ER) * 9) / innings;
     stats.WHIP = (toNumber(stats.P_BB) + toNumber(stats.P_H)) / innings;
+    stats.P_K9 = (toNumber(stats.P_SO) * 9) / innings;
   } else {
     stats.ERA = 0;
     stats.WHIP = 0;
+    stats.P_K9 = 0;
   }
   const avgDenom = toNumber(stats.P_AB) || Math.max(0, toNumber(stats.BF) - toNumber(stats.P_BB) - toNumber(stats.P_HBP));
   stats.BAA = avgDenom ? toNumber(stats.P_H) / avgDenom : 0;
@@ -5609,6 +5743,7 @@ function nonConferenceStatsFor(player) {
     out[key] = Math.max(0, toNumber(overall[key]) - toNumber(conference[key]));
   });
   out.IP = outsToIpValue(ipToOuts(overall.IP) - ipToOuts(conference.IP));
+  calculateBatterDerivedStats(out);
   calculatePitchingRates(out);
   return out;
 }
@@ -5643,7 +5778,6 @@ function pitchingStatsLine(stats = {}) {
 function batterHudPills(stats, rates, advanced) {
   const pa = battingPlateAppearances(stats);
   const obpDenom = toNumber(stats.AB) + toNumber(stats.BB) + toNumber(stats.HBP) + toNumber(stats.SF);
-  const sbAttempts = stats.SB + stats.CS;
   const singles = battingSingles(stats);
   const xbh = battingExtraBaseHits(stats);
   const totalBases = battingTotalBases(stats);
@@ -5666,8 +5800,8 @@ function batterHudPills(stats, rates, advanced) {
     { label: "BB", value: stats.BB },
     { label: "HBP", value: stats.HBP },
     { label: "SO/K", value: stats.SO },
-    { label: "SB/CS", value: `${stats.SB || 0}/${stats.CS || 0}`, explain: "SB/CS" },
-    calculatedPercentPill("SB%", stats.SB, sbAttempts, "count")
+    { label: "SF/SH", value: `${stats.SF || 0}/${stats.SH || 0}` },
+    { label: "SB/CS", value: `${stats.SB || 0}/${stats.CS || 0}`, explain: "SB/CS" }
   ];
   const advancedPills = [
     { label: "K%", value: pa > 0 ? advanced.KP : "-", type: "kp" },
@@ -5944,6 +6078,7 @@ function aggregateTeamStats(side) {
     stats.IP = outsToIpValue(ipToOuts(stats.IP) + ipToOuts(playerStats.IP));
   });
   stats.P_GP = inferredPitcherApps;
+  calculateBatterDerivedStats(stats);
   const battingRates = calcStats(stats);
   calculatePitchingRates(stats);
   return { stats, battingRates, players };
@@ -5992,25 +6127,97 @@ function applySideTabColors(tab) {
   tab.style.setProperty("--side-primary", primary);
 }
 
+function teamTitleSummaryItems(meta = {}) {
+  return [
+    { label: "Conference Titles", count: meta.conferenceTitles, years: meta.conferenceTitleYears },
+    { label: "Region VI Titles", count: meta.regionalTitles, years: meta.regionalTitleYears },
+    { label: "National Titles", count: meta.nationalTitles, years: meta.nationalTitleYears }
+  ].filter((item) => String(item.count || item.years || "").trim());
+}
+
+function milestonePair(value, detail) {
+  const text = String(value || "").trim();
+  const detailText = String(detail || "").trim();
+  if (!text && !detailText) return "";
+  return detailText ? `${text || "-"} (${detailText})` : text;
+}
+
+function teamMilestoneItems(meta = {}) {
+  const allTimePct = parseRecord(meta.allTimeRecord) ? `PCT ${recordWinPct(meta.allTimeRecord)}` : "";
+  return [
+    { label: "Seasons", value: milestonePair(meta.seasonsOfBaseball, meta.firstSeason ? `since ${meta.firstSeason}` : "") },
+    { label: "All-Time", value: meta.allTimeRecord, detail: allTimePct },
+    { label: "Postseason Apps", value: meta.postseasonAppearances },
+    { label: "Region VI Apps", value: meta.regionTournamentAppearances },
+    { label: "World Series Apps", value: milestonePair(meta.worldSeriesAppearances, meta.worldSeriesAppearanceYears) },
+    { label: "Most Wins", value: milestonePair(meta.mostWinsInSeason, meta.mostWinsSeason) },
+    { label: "Fewest Wins", value: milestonePair(meta.fewestWinsInSeason, meta.fewestWinsSeason) }
+  ].filter((item) => String(item.value || item.detail || "").trim());
+}
+
+function teamMilestoneSummaryHtml(side) {
+  const items = teamMilestoneItems(teamMetaForSide(side));
+  if (!items.length) return "";
+  return `
+    <div class="program-milestone-strip">
+      ${items.map((item) => `
+        <span>
+          <b>${escapeHtml(item.value || "-")}</b>
+          <i>${escapeHtml(item.label)}</i>
+          ${item.detail ? `<em>${escapeHtml(item.detail)}</em>` : ""}
+        </span>
+      `).join("")}
+    </div>
+  `;
+}
+
+function teamTitleSummaryHtml(side) {
+  const items = teamTitleSummaryItems(teamMetaForSide(side));
+  if (!items.length) return "";
+  return `
+    <div class="program-title-strip">
+      ${items.map((item) => `
+        <span>
+          <b>${escapeHtml(item.count || "-")}</b>
+          <i>${escapeHtml(item.label)}</i>
+          ${item.years ? `<em>${escapeHtml(item.years)}</em>` : ""}
+        </span>
+      `).join("")}
+    </div>
+  `;
+}
+
+function seasonTitleFlags(row = {}) {
+  const flags = [];
+  if (row.wonConference) flags.push("Conf");
+  if (row.wonRegion) flags.push("Region VI");
+  if (row.wonWorldSeries) flags.push("WS");
+  return flags.join(", ");
+}
+
 function teamRecordTableHtml(side, compact = false) {
   const rows = teamMetaForSide(side).records || [];
   const visibleRows = rows
-    .filter((row) => row.season || row.overall || row.conference)
+    .filter(recordHasData)
     .map((row, index) => ({ ...row, originalIndex: index }))
     .sort((a, b) => {
       const yearA = Number(String(a.season || "").match(/\d{4}/)?.[0] || 0);
       const yearB = Number(String(b.season || "").match(/\d{4}/)?.[0] || 0);
       return yearB - yearA || a.originalIndex - b.originalIndex;
     });
-  if (!visibleRows.length) return compact ? "" : `<p class="meta">Add prior records in Setup.</p>`;
+  const titleSummary = teamTitleSummaryHtml(side);
+  const milestoneSummary = teamMilestoneSummaryHtml(side);
+  if (!visibleRows.length) return milestoneSummary || titleSummary || (compact ? "" : `<p class="meta">Add prior records in Setup.</p>`);
   const expanded = Boolean(state.settings.expandedTeamRecords?.[side]);
   const displayRows = compact && !expanded ? visibleRows.slice(0, 1) : visibleRows;
   return `
+    ${milestoneSummary}
+    ${titleSummary}
     <div class="team-record-history ${compact ? "compact-record-history" : ""}">
       <table>
-        <thead><tr><th>Season</th><th>Overall</th><th>Conference</th></tr></thead>
+        <thead><tr><th>Season</th><th>Overall</th><th>Conference</th><th>Postseason</th><th>Titles</th></tr></thead>
         <tbody>
-          ${displayRows.map((row) => `<tr><td>${escapeHtml(row.season)}</td><td>${escapeHtml(row.overall)}</td><td>${escapeHtml(row.conference)}</td></tr>`).join("")}
+          ${displayRows.map((row) => `<tr><td>${escapeHtml(row.season)}</td><td>${escapeHtml(row.overall)}</td><td>${escapeHtml(row.conference)}</td><td>${escapeHtml(row.postseasonFinish || "-")}</td><td>${escapeHtml(seasonTitleFlags(row) || "-")}</td></tr>`).join("")}
         </tbody>
       </table>
       ${compact && visibleRows.length > 1 ? `
@@ -6018,6 +6225,20 @@ function teamRecordTableHtml(side, compact = false) {
           ${expanded ? "Show fewer seasons" : "Expand to see more seasons"}
         </button>
       ` : ""}
+    </div>
+  `;
+}
+
+function coachRecordLineHtml(coach = {}) {
+  const chips = [
+    coach.yearsWithProgram ? { label: "Years", value: coach.yearsWithProgram } : null,
+    coach.programRecord ? { label: "At School", value: coach.programRecord } : null,
+    coach.careerRecord ? { label: "Career", value: coach.careerRecord } : null
+  ].filter(Boolean);
+  if (!chips.length) return "";
+  return `
+    <div class="coach-record-line">
+      ${chips.map((chip) => `<span><b>${escapeHtml(chip.value)}</b><i>${escapeHtml(chip.label)}</i></span>`).join("")}
     </div>
   `;
 }
@@ -6034,11 +6255,34 @@ function teamCoachesHtml(side) {
             <strong>${escapeHtml(coach.name || "Coach")}</strong>
             <span>${escapeHtml(coach.title || "")}</span>
           </div>
+          ${coachRecordLineHtml(coach)}
           ${coach.bio ? `<details class="coach-bio-details"><summary>Bio</summary><div class="coach-bio-copy">${paragraphTextHtml(coach.bio)}</div></details>` : ""}
         </article>
       `).join("")}
     </div>
   `;
+}
+
+function teamCurrentRecordsHtml(side) {
+  const meta = teamMetaForSide(side);
+  const recordChips = currentRecordFieldDefinitions
+    .filter(({ key }) => String(meta[key] || "").trim())
+    .map(({ key, shortLabel }) => `
+      <span>
+        <b>${escapeHtml(shortLabel)}</b>
+        <em>${escapeHtml(meta[key])}</em>
+        <i>${escapeHtml(recordWinPct(meta[key]))}</i>
+      </span>
+    `);
+  if (String(meta.winStreak || "").trim()) {
+    recordChips.push(`
+      <span>
+        <b>Streak</b>
+        <em>${escapeHtml(meta.winStreak)}</em>
+      </span>
+    `);
+  }
+  return recordChips.length ? `<div class="team-current-records">${recordChips.join("")}</div>` : "";
 }
 
 function teamSnapshotHeaderHtml(side) {
@@ -6059,7 +6303,7 @@ function teamSnapshotHeaderHtml(side) {
         ${rankLine}
         <span>${escapeHtml([meta.location, meta.abbreviation].filter(Boolean).join(" | "))}</span>
         ${affiliations ? `<span>${escapeHtml(affiliations)}</span>` : ""}
-        <em>${escapeHtml([meta.overallRecord, meta.conferenceRecord ? `(${meta.conferenceRecord})` : ""].filter(Boolean).join(" ") || "Record not set")}</em>
+        ${teamCurrentRecordsHtml(side) || `<em>Record not set</em>`}
         ${meta.institutionInfo ? `<p>${escapeHtml(meta.institutionInfo)}</p>` : ""}
       </div>
     </div>
@@ -6100,7 +6344,7 @@ function teamSnapshotGroups(side) {
   const fieldingPctDenom = toNumber(stats.TC);
   const fieldingPct = fieldingPctDenom ? formatRate((fieldingPctDenom - errors) / fieldingPctDenom) : "-";
   const hasStaffPitching = hasPitchingStats(stats);
-  const pa = stats.PA || stats.AB + stats.BB + stats.HBP + stats.SF;
+  const pa = battingPlateAppearances(stats);
   const sbAttempts = stats.SB + stats.CS;
   const caughtStealAttempts = stats.SBA + stats.RCS;
   const iso = stats.AB ? (toNumber(battingRates.SLG) - toNumber(battingRates.AVG)).toFixed(3).replace(/^0/, "") : "-";
@@ -6124,6 +6368,7 @@ function teamSnapshotGroups(side) {
         { label: "BB", value: stats.BB },
         { label: "SO", value: stats.SO, explain: "KCOUNT" },
         { label: "HBP", value: stats.HBP },
+        { label: "SF/SH", value: `${stats.SF || 0}/${stats.SH || 0}` },
         { label: "K%", value: pa ? percentValue(stats.SO, pa) : "-", type: "kp" },
         { label: "BB%", value: pa ? percentValue(stats.BB, pa) : "-", type: "bbp" },
         { label: "ISO", value: iso, type: "iso" }
@@ -6146,6 +6391,7 @@ function teamSnapshotGroups(side) {
         { label: "SO", value: stats.P_SO || 0, explain: "PSO" },
         { label: "HR", value: stats.P_HR || 0, explain: "PHR" },
         { label: "HBP", value: stats.P_HBP || 0, explain: "PHBP" },
+        { label: "SFA/SHA", value: `${stats.SFA || 0}/${stats.SHA || 0}` },
         { label: "WP", value: stats.P_WP || 0, explain: "PWP" },
         { label: "BK", value: stats.P_BK || 0, explain: "PBK" }
       ]
@@ -6243,7 +6489,11 @@ function hudViewToggleHtml(kind, side = state.activeSide) {
 function buildPlayerHudNoteText(player) {
   if (!player) return "";
   const sections = [];
-  appendTextSection(sections, "Manual Roster Notes", player.notes);
+  appendTextSection(sections, "Verbatim Read", playerBroadcastPrimaryRead(player));
+  appendTextSection(sections, "Quick Hit", playerBroadcastFieldValue(player, "quickHit"));
+  appendTextSection(sections, "Matchup Note", playerBroadcastFieldValue(player, "matchupNote"));
+  appendTextSection(sections, "Producer Note", playerBroadcastFieldValue(player, "producerNote"));
+  appendTextSection(sections, "Scratch Notes", player.notes);
   const identityLines = [
     player.batsThrows ? `B/T: ${player.batsThrows}` : "",
     player.highSchool ? `High school: ${player.highSchool}` : "",
@@ -6252,7 +6502,7 @@ function buildPlayerHudNoteText(player) {
     player.hometown ? `Hometown: ${player.hometown}` : ""
   ].filter(Boolean).join("\n");
   appendTextSection(sections, "Imported Basics", identityLines);
-  broadcastResearchTextSections(player.research).forEach((section) => sections.push(section));
+  broadcastResearchTextSections(player.research, { skipExtraKeys: [...playerBroadcastResearchExtraKeys, "oneLiner"] }).forEach((section) => sections.push(section));
   appendTextSection(sections, "Previous Starts / Pitcher Notes", player.previousStarts);
   return sections.join("\n\n");
 }
@@ -6419,6 +6669,7 @@ function batterDetailHtml() {
     ? `${line.H}/${line.AB}, ${line.RBI} RBI, ${line.BB} BB, ${line.SO} K`
     : `0 PA tonight`;
   const contextButtons = hudContextButtonsHtml(player, tonightSummary, events, recentGameText);
+  const broadcastCardText = playerBroadcastCardText(player);
 
   return `
     <div class="batter-detail-card" style="${teamColorStyle(player.side || state.activeSide)}">
@@ -6437,7 +6688,7 @@ function batterDetailHtml() {
       <div class="compact-storyline-line">
         ${contextButtons}
       </div>
-      <div class="compact-notes-box">${escapeHtml(limitWords(player.notes, 250))}</div>
+      <div class="compact-notes-box">${escapeHtml(limitWords(broadcastCardText, 250))}</div>
       <div class="batter-detail-head">
         <div class="batter-detail-title">
           <span class="batter-detail-slot">SLOT ${slot}</span>
@@ -6476,7 +6727,7 @@ function batterDetailHtml() {
         ` : ""}
       </div>
       ${recentBoxScoresHtml(player.id)}
-      ${player.notes ? `<div class="batter-notes"><span class="totals-label small">Notes</span><p>${escapeHtml(player.notes)}</p></div>` : ""}
+      ${broadcastCardText ? `<div class="batter-notes"><span class="totals-label small">Broadcast Copy</span><p>${escapeHtml(broadcastCardText)}</p></div>` : ""}
     </div>
   `;
 }
@@ -7316,6 +7567,7 @@ function renderSpotlight() {
 
   els.spotlightSelect.value = player.id;
   const rates = calcStats(player.stats);
+  const broadcastPreview = playerBroadcastPreviewText(player, 36);
   els.spotlightCard.className = "spotlight-card";
   els.spotlightCard.innerHTML = `
     <div>
@@ -7329,7 +7581,7 @@ function renderSpotlight() {
       <div class="pill"><b>${player.stats.RBI}</b><span>RBI</span></div>
     </div>
     <p class="micro-copy">${escapeHtml(microRundown(player))}</p>
-    <p>${escapeHtml(player.notes || "No custom broadcast note yet.")}</p>
+    <p>${escapeHtml(broadcastPreview || "No custom broadcast copy yet.")}</p>
   `;
 }
 
@@ -7337,7 +7589,7 @@ function renderPlayerTable() {
   if (!els.playerSearch || !els.playerTable) return;
   const query = els.playerSearch.value.trim().toLowerCase();
   const rows = sortedPlayers().filter((player) => {
-    const haystack = `${player.number} ${fullName(player)} ${player.pronunciation} ${player.hometown} ${player.highSchool} ${player.previousSchool} ${player.notes} ${broadcastResearchText(player.research)}`.toLowerCase();
+    const haystack = `${player.number} ${fullName(player)} ${player.pronunciation} ${player.hometown} ${player.highSchool} ${player.previousSchool} ${player.storyRead} ${player.quickHit} ${player.matchupNote} ${player.producerNote} ${player.notes} ${broadcastResearchText(player.research)}`.toLowerCase();
     return haystack.includes(query);
   });
 
@@ -7357,7 +7609,7 @@ function renderPlayerTable() {
           <td>${player.stats.RBI}</td>
           <td>${player.stats.BB}</td>
           <td>${player.stats.SO}</td>
-          <td>${escapeHtml(player.notes || "")}</td>
+          <td>${escapeHtml(playerBroadcastPreviewText(player, 18) || "")}</td>
         </tr>
       `;
     }).join("")
@@ -7371,6 +7623,7 @@ function renderRosterCards() {
       ? `<p class="meta roster-pitching-line">${escapeHtml(pitchingStatsLine(player.stats))}</p>`
       : "";
     const bioLine = [player.batsThrows ? `B/T ${player.batsThrows}` : "", player.hometown, player.highSchool, player.previousSchool].filter(Boolean).join(" - ");
+    const broadcastLine = playerBroadcastPreviewText(player, 30);
     return `
       <article class="roster-card">
         <div class="number-badge">${escapeHtml(player.number || "-")}</div>
@@ -7379,6 +7632,7 @@ function renderRosterCards() {
           <p>${escapeHtml([player.position, player.classYear, player.pronunciation].filter(Boolean).join(" - ") || "No profile details yet")}</p>
           ${bioLine ? `<p class="meta">${escapeHtml(bioLine)}</p>` : ""}
           <p class="meta">BAT ${rates.AVG}/${rates.OBP}/${rates.SLG} - ${player.stats.H} H, ${player.stats.RBI} RBI, ${player.stats.BB} BB, ${player.stats.SO} K</p>
+          ${broadcastLine ? `<p class="roster-broadcast-copy">${escapeHtml(broadcastLine)}</p>` : ""}
           ${pitchingLine}
         </div>
         <div class="card-actions">
@@ -7429,7 +7683,39 @@ const notationDocsData = [
   { token: "WP / PB / BK", desc: "Wild pitch / passed ball / balk", stat: false }
 ];
 
+function renderPresetControls() {
+  if (!els.teamPresetSelect || !els.teamPresetSummary) return;
+  const presets = teamPresets();
+  const selectedId = els.teamPresetSelect.value || presets[0]?.id || "";
+  els.teamPresetSelect.innerHTML = presets.length
+    ? presets.map((preset) => `<option value="${escapeHtml(preset.id)}">${escapeHtml(preset.name || preset.id)}</option>`).join("")
+    : `<option value="">No presets found</option>`;
+  if (presets.some((preset) => preset.id === selectedId)) els.teamPresetSelect.value = selectedId;
+  const preset = presets.find((item) => item.id === els.teamPresetSelect.value);
+  if (els.applyTeamPresetButton) els.applyTeamPresetButton.disabled = !preset;
+  if (!preset) {
+    els.teamPresetSummary.innerHTML = `<p class="meta">No folder-backed team presets are loaded.</p>`;
+    return;
+  }
+  const activeCount = playersForSide(state.activeSide).length;
+  const metaBits = [
+    preset.abbreviation || preset.teamMeta?.abbreviation || "",
+    preset.teamMeta?.overallRecord ? `Overall ${preset.teamMeta.overallRecord}` : "",
+    preset.teamMeta?.conferenceRecord ? `Conference ${preset.teamMeta.conferenceRecord}` : "",
+    preset.teamMeta?.location || ""
+  ].filter(Boolean).join(" - ");
+  els.teamPresetSummary.innerHTML = `
+    <div class="source-item">
+      <strong>${escapeHtml(preset.name || "Team preset")}</strong>
+      <p class="meta">${escapeHtml((preset.players || []).length)} player${(preset.players || []).length === 1 ? "" : "s"} in preset${metaBits ? ` - ${escapeHtml(metaBits)}` : ""}</p>
+      <p class="meta">Active side: ${escapeHtml(sideLabel(state.activeSide))} has ${activeCount} editable player${activeCount === 1 ? "" : "s"} right now.</p>
+    </div>
+  `;
+}
+
 function renderDataView() {
+  renderPresetControls();
+
   if (els.dataSourceList) {
     const gcSources = state.sources.filter((s) => (s.source || "gamechanger") === "gamechanger");
     if (gcSources.length) {
@@ -7771,6 +8057,43 @@ function showAppPrompt({
   });
 }
 
+function playerFormBroadcastDraft() {
+  const existing = state.players.find((player) => player.id === (els.editingId?.value || ""));
+  const draft = {
+    ...(existing || {}),
+    number: document.querySelector("#playerNumber")?.value.trim() || "",
+    first: document.querySelector("#playerFirst")?.value.trim() || "",
+    last: document.querySelector("#playerLast")?.value.trim() || "",
+    pronunciation: document.querySelector("#playerPronunciation")?.value.trim() || "",
+    hometown: document.querySelector("#playerHometown")?.value.trim() || "",
+    position: document.querySelector("#playerPosition")?.value.trim() || "",
+    classYear: document.querySelector("#playerClass")?.value.trim() || "",
+    notes: document.querySelector("#playerNotes")?.value.trim() || "",
+    research: normalizeBroadcastResearch(existing?.research)
+  };
+  playerBroadcastFieldDefinitions.forEach(({ key, inputId }) => {
+    draft[key] = document.querySelector(`#${inputId}`)?.value.trim() || "";
+  });
+  return draft;
+}
+
+function renderPlayerBroadcastPreview(player = playerFormBroadcastDraft()) {
+  const preview = document.querySelector("#playerBroadcastPreview");
+  if (!preview) return;
+  const text = playerBroadcastCardText(player);
+  if (!text.trim()) {
+    preview.textContent = "No broadcast copy yet.";
+    return;
+  }
+  preview.innerHTML = text
+    .split(/\n{2,}/)
+    .map((section) => {
+      const [label, ...body] = section.split("\n");
+      return `<p><strong>${escapeHtml(label)}</strong><span>${escapeHtml(body.join(" ").trim())}</span></p>`;
+    })
+    .join("");
+}
+
 function fillPlayerForm(player) {
   const stats = player?.stats || emptyStats();
   els.editingId.value = player?.id || "";
@@ -7787,14 +8110,19 @@ function fillPlayerForm(player) {
   document.querySelector("#playerBatsThrows").value = player?.batsThrows || "";
   document.querySelector("#playerHighSchool").value = player?.highSchool || "";
   document.querySelector("#playerPreviousSchool").value = player?.previousSchool || "";
+  playerBroadcastFieldDefinitions.forEach(({ key, inputId }) => {
+    const input = document.querySelector(`#${inputId}`);
+    if (input) input.value = player?.[key] || "";
+  });
   document.querySelector("#playerNotes").value = player?.notes || "";
-  ["AB", "H", "2B", "3B", "HR", "BB", "HBP", "SF", "RBI", "SO", "SB", "CS"].forEach((key) => {
+  ["AB", "H", "2B", "3B", "HR", "BB", "HBP", "SF", "SH", "RBI", "SO", "SB", "CS"].forEach((key) => {
     document.querySelector(`#stat${CSS.escape(key)}`).value = stats[key] || 0;
   });
   ["IP", "ERA", "WHIP", "P_GP", "W", "L", "GS", "BF", "P_H", "P_R", "P_ER", "P_HR", "P_BB", "P_SO", "P_HBP", "P_WP", "P_BK", "BAA", "Pitches"].forEach((key) => {
     const input = document.querySelector(`#stat${CSS.escape(key)}`);
     if (input) input.value = stats[key] || 0;
   });
+  renderPlayerBroadcastPreview(player || {});
   updateRosterModalControls();
 }
 
@@ -7831,20 +8159,22 @@ function closePlayerEditModal() {
 
 function cycleRosterEditPlayer(direction) {
   if (!rosterEditModalOpen) return;
+  const savedPlayer = savePlayerFormData();
   const list = rosterEditList();
   if (!list.length) return;
-  const currentIndex = Math.max(0, list.findIndex((player) => player.id === rosterEditPlayerId));
+  const currentPlayerId = savedPlayer?.id || rosterEditPlayerId;
+  const currentIndex = Math.max(0, list.findIndex((player) => player.id === currentPlayerId));
   const nextIndex = (currentIndex + direction + list.length) % list.length;
+  saveState();
+  render();
   fillPlayerForm(list[nextIndex]);
 }
 
-function savePlayerFromForm(event) {
-  event.preventDefault();
-  const closeAfterSave = rosterEditModalOpen;
+function savePlayerFormData() {
   const id = els.editingId.value || uid("player");
   const existing = state.players.find((player) => player.id === id);
   const stats = { ...(existing?.stats || emptyStats()) };
-  ["AB", "H", "2B", "3B", "HR", "BB", "HBP", "SF", "RBI", "SO", "SB", "CS"].forEach((key) => {
+  ["AB", "H", "2B", "3B", "HR", "BB", "HBP", "SF", "SH", "RBI", "SO", "SB", "CS"].forEach((key) => {
     stats[key] = toNumber(document.querySelector(`#stat${CSS.escape(key)}`).value);
   });
   ["IP", "ERA", "WHIP", "P_GP", "W", "L", "GS", "BF", "P_H", "P_R", "P_ER", "P_HR", "P_BB", "P_SO", "P_HBP", "P_WP", "P_BK", "BAA", "Pitches"].forEach((key) => {
@@ -7866,6 +8196,10 @@ function savePlayerFromForm(event) {
     batsThrows: document.querySelector("#playerBatsThrows").value.trim(),
     highSchool: document.querySelector("#playerHighSchool").value.trim(),
     previousSchool: document.querySelector("#playerPreviousSchool").value.trim(),
+    storyRead: document.querySelector("#playerStoryRead")?.value.trim() || "",
+    quickHit: document.querySelector("#playerQuickHit")?.value.trim() || "",
+    matchupNote: document.querySelector("#playerMatchupNote")?.value.trim() || "",
+    producerNote: document.querySelector("#playerProducerNote")?.value.trim() || "",
     notes: document.querySelector("#playerNotes").value.trim(),
     handedness: existing?.handedness || "",
     side: existing?.side || state.activeSide,
@@ -7878,6 +8212,14 @@ function savePlayerFromForm(event) {
   if (existing) Object.assign(existing, player);
   else state.players.push(player);
 
+  rosterEditPlayerId = player.id;
+  return player;
+}
+
+function savePlayerFromForm(event) {
+  event.preventDefault();
+  const closeAfterSave = rosterEditModalOpen;
+  savePlayerFormData();
   saveState();
   if (closeAfterSave) closePlayerEditModal();
   fillPlayerForm(null);
@@ -8456,6 +8798,94 @@ function importWorkspaceJson(text, filename = "workspace JSON") {
   alert(`Imported ${filename}.`);
 }
 
+function teamPresets() {
+  return Array.isArray(window.PXP_TEAM_PRESETS)
+    ? window.PXP_TEAM_PRESETS.filter((preset) => preset && typeof preset === "object")
+    : [];
+}
+
+function clonePlain(value) {
+  return JSON.parse(JSON.stringify(value || null));
+}
+
+function presetPlayerToState(player, side) {
+  const cloned = clonePlain(player) || {};
+  return {
+    ...cloned,
+    id: uid("player"),
+    side,
+    storyRead: cloned.storyRead || "",
+    quickHit: cloned.quickHit || "",
+    matchupNote: cloned.matchupNote || "",
+    producerNote: cloned.producerNote || "",
+    notes: cloned.notes || "",
+    previousStarts: cloned.previousStarts || "",
+    research: normalizeBroadcastResearch(cloned.research),
+    stats: emptyStats(),
+    confStats: emptyStats()
+  };
+}
+
+function resetChartsForSide(side) {
+  (state.games || []).forEach((entry) => {
+    entry.charts = entry.charts || { home: newChartState(), away: newChartState() };
+    entry.charts[side] = newChartState();
+  });
+}
+
+function setTeamNameForSide(side, teamName) {
+  (state.games || []).forEach((entry) => {
+    entry.game = normalizeGameInfo(entry.game);
+    if (side === "home") entry.game.teamName = teamName;
+    else entry.game.opponentName = teamName;
+  });
+}
+
+function applyTeamPreset(presetId, side = state.activeSide) {
+  const preset = teamPresets().find((item) => item.id === presetId);
+  if (!preset) {
+    alert("That team preset could not be found.");
+    return;
+  }
+  const targetSide = ["home", "away"].includes(side) ? side : state.activeSide;
+  const existingPlayers = state.players.filter((player) => (player.side || "home") === targetSide);
+  const existingBoxes = (state.boxScores || []).filter((box) => (box.side || "home") === targetSide);
+  const ok = confirm(`Apply ${preset.name || "this preset"} to ${sideLabel(targetSide)}? This replaces ${existingPlayers.length} player(s), clears ${existingBoxes.length} side-specific box score(s), and resets that side's lineup/chart assignments. The loaded roster and stats will stay editable.`);
+  if (!ok) return;
+
+  const removedPlayerIds = new Set(existingPlayers.map((player) => player.id));
+  state.players = state.players.filter((player) => (player.side || "home") !== targetSide);
+  state.players.push(...(preset.players || []).map((player) => presetPlayerToState(player, targetSide)));
+  state.events = (state.events || []).filter((event) => !removedPlayerIds.has(event.playerId));
+  state.boxScores = (state.boxScores || []).filter((box) => (box.side || "home") !== targetSide);
+  resetChartsForSide(targetSide);
+
+  const nextMeta = normalizeTeamMeta({ [targetSide]: clonePlain(preset.teamMeta) });
+  state.teamMeta = normalizeTeamMeta(state.teamMeta);
+  state.teamMeta[targetSide] = nextMeta[targetSide];
+  setTeamNameForSide(targetSide, preset.teamName || preset.name || "Team Preset");
+  syncSharedTeamMetaToGames();
+
+  state.sources = (state.sources || []).filter((source) => !(source.source === "preset" && source.scope === targetSide));
+  state.sources.unshift({
+    id: uid("source"),
+    type: "preset",
+    name: preset.name || "Team preset",
+    importedAt: new Date().toISOString(),
+    detail: `${(preset.players || []).length} editable players loaded from folder preset; stats start empty`,
+    source: "preset",
+    scope: targetSide,
+    variant: "team-preset",
+    presetId: preset.id
+  });
+
+  state.activeSide = targetSide;
+  state.fullChartSide = targetSide;
+  saveState();
+  render();
+  alert(`${preset.name || "Team preset"} loaded into ${sideLabel(targetSide)}.`);
+}
+
 let activeStatExplanationAnchor = null;
 let activeHudContextAnchor = null;
 let activeHudNotesOverlay = null;
@@ -8760,6 +9190,9 @@ function setupEvents() {
       const chartHudField = event.target.dataset.chartHudField;
       if (metaSide && metaField) {
         teamMetaForSide(metaSide)[metaField] = event.target.value;
+        if (currentRecordFieldDefinitions.some(({ key }) => key === metaField)) {
+          updateTeamRecordPctDisplays(metaSide);
+        }
         if (metaField === "primaryColor") {
           applyActiveTeamColors();
           document.querySelectorAll(".side-tab").forEach(applySideTabColors);
@@ -8767,7 +9200,10 @@ function setupEvents() {
       }
       if (recordSide) {
         const record = teamMetaForSide(recordSide).records[toNumber(event.target.dataset.teamRecordIndex)];
-        if (record) record[event.target.dataset.teamRecordField] = event.target.value;
+        if (record) {
+          const field = event.target.dataset.teamRecordField;
+          record[field] = event.target.type === "checkbox" ? event.target.checked : event.target.value;
+        }
       }
       if (coachSide) {
         const coach = teamMetaForSide(coachSide).coaches[toNumber(event.target.dataset.coachIndex)];
@@ -8781,8 +9217,17 @@ function setupEvents() {
 
     els.teamProfilePanel.addEventListener("change", (event) => {
       const toggleSide = event.target.dataset.teamToggle;
+      const recordSide = event.target.dataset.teamRecordSide;
       const logoSide = event.target.dataset.teamLogo;
       const coachImageSide = event.target.dataset.coachImageSide;
+      if (recordSide && event.target.type === "checkbox") {
+        const record = teamMetaForSide(recordSide).records[toNumber(event.target.dataset.teamRecordIndex)];
+        if (record) record[event.target.dataset.teamRecordField] = event.target.checked;
+        saveState();
+        renderChartHud();
+        renderUpNextStrip();
+        return;
+      }
       if (toggleSide) {
         teamMetaForSide(toggleSide)[event.target.dataset.teamMetaField] = event.target.checked;
         saveState();
@@ -8810,7 +9255,7 @@ function setupEvents() {
       const addSide = event.target.closest("[data-add-coach]")?.dataset.addCoach;
       const deleteSide = event.target.closest("[data-delete-coach]")?.dataset.deleteCoach;
       if (addSide) {
-        teamMetaForSide(addSide).coaches.push({ id: uid("coach"), name: "", title: "", bio: "", image: "" });
+        teamMetaForSide(addSide).coaches.push({ id: uid("coach"), name: "", title: "", yearsWithProgram: "", programRecord: "", careerRecord: "", bio: "", image: "" });
         saveState();
         renderSetup();
         renderChartHud();
@@ -8825,17 +9270,19 @@ function setupEvents() {
     });
   }
 
-  els.csvInput.addEventListener("change", async (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
-    try {
-      importPlayersFromCsv(await file.text(), file.name, "overall");
-    } catch (error) {
-      alert(error.message);
-    } finally {
-      event.target.value = "";
-    }
-  });
+  if (els.csvInput) {
+    els.csvInput.addEventListener("change", async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        importPlayersFromCsv(await file.text(), file.name, "overall");
+      } catch (error) {
+        alert(error.message);
+      } finally {
+        event.target.value = "";
+      }
+    });
+  }
 
   if (els.gcConferenceCsvInput) {
     els.gcConferenceCsvInput.addEventListener("change", async (event) => {
@@ -9022,6 +9469,11 @@ function setupEvents() {
         section.classList.toggle("active", section.id === target);
       });
     });
+  });
+
+  els.teamPresetSelect?.addEventListener("change", renderPresetControls);
+  els.applyTeamPresetButton?.addEventListener("click", () => {
+    applyTeamPreset(els.teamPresetSelect?.value || "", state.activeSide);
   });
 
   if (els.boxScoreList) {
@@ -9792,6 +10244,7 @@ function setupEvents() {
   els.spotlightSelect.addEventListener("change", renderSpotlight);
   els.playerSearch?.addEventListener("input", renderPlayerTable);
   els.playerForm.addEventListener("submit", savePlayerFromForm);
+  els.playerForm.addEventListener("input", () => renderPlayerBroadcastPreview());
   els.newPlayerButton.addEventListener("click", () => {
     closePlayerEditModal();
     fillPlayerForm(null);

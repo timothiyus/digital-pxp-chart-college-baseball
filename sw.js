@@ -1,5 +1,5 @@
-const CACHE_NAME = "pxp-baseball-v42";
-const SHELL = ["./", "./index.html", "./app.js?v=42", "./styles.css?v=42", "./manifest.webmanifest"];
+const CACHE_NAME = "pxp-baseball-v51";
+const SHELL = ["./", "./index.html", "./presto-sports.js?v=51", "./presets/garden-city-community-college.js?v=51", "./app.js?v=51", "./styles.css?v=51", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

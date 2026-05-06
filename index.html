@@ -6,12 +6,14 @@
     <meta name="theme-color" content="#167052" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>PxP Baseball Chart</title>
-    <link rel="stylesheet" href="./styles.css?v=42" />
+    <link rel="stylesheet" href="./styles.css?v=51" />
     <script>
       window.PXP_SUPABASE_URL = "https://eznwqmmswkenkobtnvfz.supabase.co";
       window.PXP_SUPABASE_ANON_KEY = "sb_publishable_XQ2BPv3mHv4xqJLfoZxN2g_7dVRGVEB";
     </script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+    <script src="./presto-sports.js?v=51"></script>
+    <script src="./presets/garden-city-community-college.js?v=51"></script>
   </head>
   <body>
     <header class="topbar">
@@ -300,6 +302,7 @@
                 <label>BB <input id="statBB" type="number" min="0" /></label>
                 <label>HBP <input id="statHBP" type="number" min="0" /></label>
                 <label>SF <input id="statSF" type="number" min="0" /></label>
+                <label>SH <input id="statSH" type="number" min="0" /></label>
                 <label>RBI <input id="statRBI" type="number" min="0" /></label>
                 <label>SO <input id="statSO" type="number" min="0" /></label>
                 <label>SB <input id="statSB" type="number" min="0" /></label>
@@ -327,10 +330,35 @@
                 <label>BAA <input id="statBAA" type="number" min="0" step="any" /></label>
                 <label>Pitches <input id="statPitches" type="number" min="0" /></label>
               </div>
-              <label>
-                Batter / pitcher notes
-                <textarea id="playerNotes" rows="8" placeholder="Approach, pitch mix, backstory, recent stretch, coach quotes, broadcast reminders..."></textarea>
-              </label>
+              <div class="broadcast-note-editor">
+                <div class="mini-section-title">
+                  <strong>Broadcast Copy</strong>
+                  <span>Roster card read</span>
+                </div>
+                <label class="broadcast-field-wide">
+                  Verbatim read
+                  <textarea id="playerStoryRead" data-player-broadcast-field="storyRead" rows="5" placeholder="Two or three clean sentences you can read exactly as written."></textarea>
+                </label>
+                <div class="broadcast-note-grid">
+                  <label>
+                    Quick hit
+                    <textarea id="playerQuickHit" data-player-broadcast-field="quickHit" rows="3" placeholder="One short sentence for a quick toss."></textarea>
+                  </label>
+                  <label>
+                    Matchup note
+                    <textarea id="playerMatchupNote" data-player-broadcast-field="matchupNote" rows="3" placeholder="Series, pitcher, split, or opponent angle."></textarea>
+                  </label>
+                  <label>
+                    Producer note
+                    <textarea id="playerProducerNote" data-player-broadcast-field="producerNote" rows="3" placeholder="Off-air reminder, source note, or follow-up."></textarea>
+                  </label>
+                  <label>
+                    Scratch notes
+                    <textarea id="playerNotes" rows="3" placeholder="Approach, pitch mix, backstory, coach quotes, reminders..."></textarea>
+                  </label>
+                </div>
+                <div id="playerBroadcastPreview" class="broadcast-copy-preview">No broadcast copy yet.</div>
+              </div>
               <button type="submit">Save Player</button>
             </form>
 
@@ -393,7 +421,7 @@
 
         <section id="dataView" class="view">
           <nav class="data-tabs" aria-label="Data sections">
-            <button class="data-tab active" type="button" data-data-section="gameChangerSection">GameChanger</button>
+            <button class="data-tab active" type="button" data-data-section="presetsSection">Presets</button>
             <button class="data-tab" type="button" data-data-section="prestoSection">PrestoSports</button>
             <button class="data-tab" type="button" data-data-section="boxScoreSection">Box Scores</button>
             <button class="data-tab" type="button" data-data-section="researchSection">Broadcast Research</button>
@@ -403,28 +431,21 @@
             <button class="data-tab" type="button" data-data-section="helpSection">Settings &amp; Help</button>
           </nav>
 
-          <section id="gameChangerSection" class="data-section active">
+          <section id="presetsSection" class="data-section active">
             <div class="panel">
               <div class="panel-heading">
-                <h2>GameChanger Import</h2>
-                <span>Season, conference, and box-score CSVs</span>
+                <h2>Team Presets</h2>
+                <span>Folder-backed roster and stat templates</span>
               </div>
-              <p class="meta">For GCHS and other GameChanger-sourced rosters. Imports full-season and conference CSVs into the active side&apos;s roster. Existing players (by side + number + name) get updated; new ones are added.</p>
-              <div class="data-actions">
-                <label class="file-button">
-                  Import Season CSV
-                  <input id="csvInput" type="file" accept=".csv,text/csv" />
+              <p class="meta">Load a preset into the currently selected side. This replaces that side&apos;s team profile, roster, stats, lineup assignments, and side-specific box score context with editable copies from the preset file stored in this app folder.</p>
+              <div class="preset-loader">
+                <label>
+                  Preset
+                  <select id="teamPresetSelect"></select>
                 </label>
-                <label class="file-button">
-                  Import Conference CSV
-                  <input id="gcConferenceCsvInput" type="file" accept=".csv,text/csv" />
-                </label>
-                <label class="file-button">
-                  Import Box Score CSV
-                  <input id="gcBoxScoreInput" type="file" accept=".csv,text/csv" />
-                </label>
+                <button id="applyTeamPresetButton" type="button">Apply to Active Side</button>
               </div>
-              <div id="dataSourceList" class="source-list"></div>
+              <div id="teamPresetSummary" class="source-list"></div>
             </div>
           </section>
 
@@ -515,7 +536,7 @@
                 <h2>Box Score Import</h2>
                 <span>One file per game; per-player line</span>
               </div>
-              <p class="meta">A box score CSV or TXT captures one game&apos;s line for each player who appeared. Imported box scores show up as a Recent Games strip in the Active Batter Detail and on each player&apos;s roster card. CSV headers should include <code>Number, Last, First</code> plus stat columns (<code>AB, H, 2B, 3B, HR, BB, SO, RBI, ...</code>). TXT imports are designed for GameChanger/MaxPreps table exports.</p>
+              <p class="meta">A PrestoSports box score CSV, XML file, or clean TXT table captures one game&apos;s line for each player who appeared. Imported box scores show up as a Recent Games strip in the Active Batter Detail and on each player&apos;s roster card. CSV headers should include <code>Number, Last, First</code> plus stat columns (<code>AB, H, 2B, 3B, HR, BB, SO, RBI, ...</code>).</p>
               <form id="boxScoreForm" class="data-form">
                 <label>
                   Game date
@@ -557,7 +578,7 @@
                 <button id="researchTemplateButton" type="button">Download Research CSV Template</button>
                 <button id="clearResearchButton" type="button" class="danger">Remove Research Data</button>
               </div>
-              <p class="meta">Core headers: <code>row_type</code>, <code>side</code>, <code>team_name</code>, <code>number</code>, <code>first</code>, <code>last</code>, five <code>layer_*</code> columns, <code>broadcast_notes</code>, <code>one_liner</code>, <code>abstract_hook</code>, <code>confidence</code>, and <code>follow_up</code>.</p>
+              <p class="meta">Core headers: <code>row_type</code>, <code>side</code>, <code>team_name</code>, <code>number</code>, <code>first</code>, <code>last</code>, five <code>layer_*</code> columns, <code>story_read</code>, <code>quick_hit</code>, <code>matchup_note</code>, <code>producer_note</code>, <code>confidence</code>, and <code>follow_up</code>.</p>
               <div id="researchSourceList" class="source-list"></div>
             </div>
           </section>
@@ -600,7 +621,7 @@
                 <h2>Clear cached imports</h2>
                 <span>Wipe imported documents and their stats</span>
               </div>
-              <p class="meta">Removes all GameChanger and PrestoSports source records, every imported box score, and resets each player&apos;s season + conference stat lines back to zero. Roster identity (number, name, position) and live scorecard data are preserved. Use this when you want to re-import fresh CSVs without stale data merging in.</p>
+              <p class="meta">Removes imported PrestoSports source records, every imported box score, and resets each player&apos;s season + conference stat lines back to zero. Roster identity (number, name, position) and live scorecard data are preserved. Use this when you want to re-import fresh CSVs without stale data merging in.</p>
               <div class="data-actions">
                 <button id="clearImportsButton" type="button">Clear Imported Documents</button>
               </div>
@@ -771,7 +792,7 @@
         }, true);
 
         var appScript = document.createElement("script");
-        appScript.src = "./app.js?v=42";
+        appScript.src = "./app.js?v=51";
         document.body.appendChild(appScript);
       })();
     </script>

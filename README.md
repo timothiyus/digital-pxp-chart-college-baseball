@@ -4,8 +4,10 @@ Local-first baseball charting app for play-by-play radio prep and live game use.
 
 ## What works now
 
-- Import GameChanger-style season, conference, and box-score CSV exports.
 - Import PrestoSports roster/stat CSV slices for overall and conference splits.
+- Import PrestoSports XML or box-score lines for recent-game context.
+- Load folder-backed team presets, starting with Garden City Community College.
+- Track overall, conference, home, away, neutral, and streak records with generated win percentages.
 - Reach the app from an iPad / second laptop over Tailscale (no public ports).
 - Manage editable rosters, player numbers, pronunciation guides, positions, class years, and broadcast notes.
 - Build and reorder a lineup board, including substitute rows.

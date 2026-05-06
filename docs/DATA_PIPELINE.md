@@ -2,17 +2,17 @@
 
 This app needs three import paths, because play-by-play prep rarely arrives in one clean format.
 
-## 1. CSV stats
+## 1. PrestoSports CSV stats
 
-Current status: working for GameChanger-style stat CSVs.
+Current status: working for PrestoSports roster/stat CSV slices.
 
-The importer reads the header row containing `Number`, `Last`, and `First`, then maps batting, pitching, and fielding columns into each player record.
+The importer reads the PrestoSports `#` and `Name` header row, detects hitting, baserunning, pitching, or fielding files, then maps each slice into the active side's player records.
 
 ## 2. PDF stat packets
 
 Implemented as `tools/pdf_to_csv` — a Python CLI that converts source PDFs into CSVs the existing browser importer can consume unchanged. See [`tools/pdf_to_csv/README.md`](../tools/pdf_to_csv/README.md) for installation and usage.
 
-The CLI auto-detects the source provider (Prestosports, GameChanger, MaxPreps) and document kind (season stats, box score, roster), dispatches to the right extractor, and writes a CSV next to the input PDF. The user reviews the CSV before importing, which doubles as the manual-resolution step for ambiguous name matches.
+The CLI auto-detects the source provider and document kind, dispatches to the right extractor, and writes a CSV next to the input PDF. The user reviews the CSV before importing, which doubles as the manual-resolution step for ambiguous name matches.
 
 Two interfaces, same extractors:
 

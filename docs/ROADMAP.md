@@ -12,6 +12,7 @@ Living backlog for post-live-test improvements.
 
 - [x] Add a roster edit modal from roster cards/table rows so edits do not force scrolling back to the top form.
 - [x] Add previous/next player controls inside the roster edit modal for fast roster cleanup.
+- [x] Save roster edits automatically when moving previous/next inside the edit modal.
 - [x] Auto-populate the defense chart from lineup position entries while preserving dropdown overrides.
 - [x] First-pass pitcher stat pipeline audit: add manual App editing and make pitcher appearances fall back from imported/live pitching data instead of showing 0 apps for pitchers with mound stats.
 - [x] Add HUD Basic/Advanced view toggles for batter and pitcher cards.
@@ -19,6 +20,8 @@ Living backlog for post-live-test improvements.
 - [x] Add a settings toggle for tappable stat explanations with formula and broadcast-style examples.
 - [x] Reshape batter HUD Basic/Advanced rows around PA, slash, power, speed, plate-discipline, and current-game leverage stats.
 - [x] Clarify that PrestoSports roster imports expect `.TRX` files with names in `First Last` order.
+- [x] Add a folder-backed Garden City Community College team preset with editable roster/stat copies.
+- [x] Add current home/away/neutral records, win streak, and generated win percentages to team snapshots.
 
 ## Roster Workflow
 
@@ -42,7 +45,7 @@ Living backlog for post-live-test improvements.
 - Define the advanced batting and pitching metrics worth surfacing for broadcast prep.
 - Calculate advanced analytics live throughout the ballgame where the chart data supports it.
 - Add broadcast-friendly language for explaining notable advanced metrics.
-- Dynamically surface source-specific stats when uploaded data supports them, especially GameChanger-only QAB, C%, hard-hit, batted-ball, BA/RISP, two-out RBI, pitch mix, first-pitch strike, swing-and-miss, and Presto-only GO/FO or split report fields.
+- Dynamically surface source-specific stats when uploaded PrestoSports data supports them, especially GO/FO, split report fields, recent XML box score lines, and conference-only deltas.
 
 ## End Of Game
 

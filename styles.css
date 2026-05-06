@@ -657,6 +657,64 @@ textarea {
   font-weight: 900;
 }
 
+.record-input-label {
+  min-width: 0;
+}
+
+.record-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.generated-record-pct {
+  min-width: 76px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--team-primary, var(--accent-strong));
+  font-size: 0.74rem;
+  font-weight: 950;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.team-current-records {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.team-current-records span {
+  display: inline-grid;
+  grid-template-columns: auto auto auto;
+  align-items: baseline;
+  gap: 4px;
+  padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, var(--team-primary, var(--accent)) 35%, var(--line));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--team-primary, var(--accent)) 7%, #fff);
+  font-size: 0.74rem;
+}
+
+.team-current-records b {
+  color: var(--team-primary, var(--accent-strong));
+}
+
+.team-current-records em,
+.team-current-records i {
+  color: var(--ink);
+  font-style: normal;
+  font-weight: 850;
+}
+
+.team-current-records i {
+  color: var(--muted);
+}
+
 .team-snapshot-divider {
   height: 1px;
   margin: 9px 0;
@@ -690,8 +748,46 @@ textarea {
 }
 
 .team-record-history table {
-  min-width: 360px;
+  min-width: 620px;
   font-size: 0.78rem;
+}
+
+.program-milestone-strip,
+.program-title-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.program-milestone-strip {
+  grid-template-columns: repeat(auto-fit, minmax(138px, 1fr));
+}
+
+.program-milestone-strip span,
+.program-title-strip span {
+  display: grid;
+  gap: 2px;
+  padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--team-primary, var(--active-team-primary, var(--accent))) 28%, var(--line));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--team-primary, var(--active-team-primary, var(--accent))) 6%, #fff);
+}
+
+.program-milestone-strip b,
+.program-title-strip b {
+  color: var(--team-primary, var(--active-team-primary, var(--accent-strong)));
+  font-size: 0.9rem;
+}
+
+.program-milestone-strip i,
+.program-milestone-strip em,
+.program-title-strip i,
+.program-title-strip em {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-style: normal;
+  font-weight: 850;
 }
 
 .compact-record-history {
@@ -780,6 +876,45 @@ textarea {
 .coach-bio-details {
   grid-column: 2;
   margin-top: 5px;
+}
+
+.coach-record-line {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 5px;
+}
+
+.coach-record-line span {
+  display: grid;
+  gap: 1px;
+  min-height: 34px;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+}
+
+.coach-record-line b,
+.coach-record-line i {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.coach-record-line b {
+  color: var(--team-primary, var(--active-team-primary, var(--accent-strong)));
+  font-size: 0.72rem;
+  line-height: 1.15;
+}
+
+.coach-record-line i {
+  color: var(--muted);
+  font-size: 0.58rem;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .coach-bio-details summary {
@@ -877,10 +1012,30 @@ textarea {
   font-weight: 800;
 }
 
-.setup-record-grid {
+.setup-milestone-grid,
+.setup-title-grid {
   display: grid;
-  grid-template-columns: 0.8fr 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.setup-record-list {
+  display: grid;
+  gap: 8px;
+}
+
+.setup-record-editor {
+  display: grid;
+  grid-template-columns: 0.7fr 0.8fr 0.8fr minmax(160px, 1.5fr) repeat(3, minmax(82px, 0.55fr));
   gap: 6px;
+  align-items: center;
+}
+
+.setup-record-editor .setting-toggle {
+  min-height: 36px;
+  margin: 0;
+  padding: 6px;
+  font-size: 0.68rem;
 }
 
 .coach-setup-list {
@@ -3189,6 +3344,12 @@ textarea {
     flex-direction: column;
     align-items: stretch;
   }
+  .setup-record-editor {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .setup-record-editor input[aria-label="Postseason finish"] {
+    grid-column: 1 / -1;
+  }
 }
 
 .score-cell-summary {
@@ -4388,6 +4549,14 @@ body.player-modal-open::before {
   margin-bottom: 12px;
 }
 
+.preset-loader {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin: 12px 0;
+}
+
 .presto-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -4480,6 +4649,13 @@ body.player-modal-open::before {
   color: var(--ink);
   text-decoration: none;
   background: #fbfcfa;
+}
+
+.coach-setup-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 6px 0;
 }
 
 .resource-card:hover {
@@ -4645,6 +4821,56 @@ body.player-modal-open::before {
   color: var(--accent-strong);
 }
 
+.broadcast-note-editor {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfa;
+}
+
+.broadcast-note-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
+.broadcast-field-wide,
+.broadcast-note-grid label {
+  min-width: 0;
+}
+
+.broadcast-note-editor textarea {
+  min-height: 86px;
+  resize: vertical;
+}
+
+.broadcast-copy-preview {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.broadcast-copy-preview p {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+}
+
+.broadcast-copy-preview strong {
+  color: var(--accent-strong);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+}
+
 .stat-hud[data-hud-mode="compact"] .compact-pitcher-card.season-pitcher-card {
   grid-template-columns: repeat(8, minmax(0, 1fr));
 }
@@ -4652,6 +4878,13 @@ body.player-modal-open::before {
 .roster-pitching-line {
   margin-top: 3px;
   color: var(--accent-strong);
+}
+
+.roster-broadcast-copy {
+  margin-top: 5px;
+  color: var(--ink);
+  font-size: 0.92rem;
+  line-height: 1.4;
 }
 
 .roster-cards,
@@ -4901,6 +5134,24 @@ body.player-modal-open::before {
   .stats-edit,
   .stat-pills {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .broadcast-note-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .preset-loader {
+    grid-template-columns: 1fr;
+  }
+
+  .setup-milestone-grid,
+  .setup-title-grid,
+  .coach-setup-stat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .setup-record-editor {
+    grid-template-columns: 1fr;
   }
 
   .lineup-slot {
