@@ -13,3 +13,15 @@ __pycache__/
 # Sample data: exclude multi-hundred-MB PDFs that GitHub rejects
 Sample Data/BSB CHART (annotated).pdf
 Sample Data/MHS @ GCHS BSB GM 1 - 4_17.pdf
+
+# Local handoff and game-data working files
+/CLAUDE_HANDOFF.md
+/GCCC @ Hutch Data/
+/Sample Data/2025-26 Baseball Roster - Garden City CC - Print Version.csv
+/Sample Data/Scott_vs_Garden City Varsity Buffaloes.txt
+/Sample Data/presto-fixtures/GARDENCI.TRO
+/Sample Data/presto-fixtures/GARDENCI.TRX
+/Sample Data/presto-fixtures/baserunning.csv
+/Sample Data/presto-fixtures/fielding.csv
+/Sample Data/presto-fixtures/hitting.csv
+/Sample Data/presto-fixtures/pitching.csv
